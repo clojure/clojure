@@ -808,10 +808,11 @@
   with the host (e.g. Java) but opens the door to incidental multiple
   inheritance of implementation since a class can inherit from more
   than one interface, both of which extend the protocol. It is TBD how
-  to specify which impl to use. You can extend a protocol on nil.
+  to specify which impl to use. You can extend a protocol on nil, or
+  on Object to define a default implementation (for other than nil).
 
   If you are supplying the definitions explicitly (i.e. not reusing
-  exsting functions or mixin maps), you may find it more convenient to
+  existing functions or mixin maps), you may find it more convenient to
   use the extend-type or extend-protocol macros.
 
   Note that multiple independent extend clauses can exist for the same
@@ -862,6 +863,8 @@
   supplying the definitions explicitly inline, extend-type
   automatically creates the maps required by extend.  Propagates the
   class as a type hint on the first argument of all fns.
+  You can extend a protocol on nil, or on Object to define a default
+  implementation (for other than nil).
 
   (extend-type MyType 
     Countable
@@ -877,7 +880,9 @@
      {:cnt (fn [c] ...)}
    Foo
      {:baz (fn ([x] ...) ([x y & zs] ...))
-      :bar (fn [x y] ...)})"
+      :bar (fn [x y] ...)})
+
+  See also: extend-protocol, extend"
   {:added "1.2"} 
   [t & specs]
   (emit-extend-type t specs))
@@ -923,7 +928,12 @@
      (bar [x y] ...))
    (clojure.core/extend-type nil Protocol 
      (foo [x] ...) 
-     (bar [x y] ...)))"
+     (bar [x y] ...)))
+
+   You can extend a protocol on nil, or on Object to define a default
+   implementation (for other than nil).
+
+   See also: extend-type, extend"
   {:added "1.2"}
 
   [p & specs]
