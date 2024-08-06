@@ -7665,7 +7665,8 @@ fails, attempts to require sym's namespace and retries."
 (defn partition-all
   "Returns a lazy sequence of lists like partition, but may include
   partitions with fewer than n items at the end.  Returns a stateful
-  transducer when no collection is provided."
+  transducer when no collection is provided. The transducer returns
+  vector partitions rather than lists."
   {:added "1.2"
    :static true}
   ([^long n]
