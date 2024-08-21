@@ -8124,7 +8124,7 @@ fails, attempts to require sym's namespace and retries."
 
 (defn dedupe
   "Returns a lazy sequence removing consecutive duplicates in coll.
-  Returns a transducer when no collection is provided."
+  Returns a stateful transducer when no collection is provided."
   {:added "1.7"}
   ([]
    (fn [rf]
