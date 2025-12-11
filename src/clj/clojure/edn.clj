@@ -17,7 +17,7 @@
   current value of *in*.
 
   Reads data in the edn format (subset of Clojure data):
-  http://edn-format.org
+  https://github.com/edn-format/edn
 
   opts is a map that can include the following keys:
   :eof - value to return on end-of-file. When not supplied, eof throws an exception.
@@ -38,7 +38,7 @@
   "Reads one object from the string s. Returns nil when s is nil or empty.
 
   Reads data in the edn format (subset of Clojure data):
-  http://edn-format.org
+  https://github.com/edn-format/edn
 
   opts is a map as per clojure.edn/read"
   {:added "1.5"}
