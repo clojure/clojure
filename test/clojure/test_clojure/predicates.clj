@@ -87,7 +87,7 @@
   keyword? [:keyword]
 
   string? [:empty-string :string]
-  ; regex?
+  regex?  [:empty-regex :regex]
 
   list?   [:empty-list   :list]
   vector? [:empty-vector :vector]
