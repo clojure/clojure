@@ -668,10 +668,10 @@ private Node popTail(int level, Node node){
 }
 
 static final class TransientVector extends AFn implements ITransientVector, ITransientAssociative2, Counted{
-	volatile int cnt;
-	volatile int shift;
-	volatile Node root;
-	volatile Object[] tail;
+	int cnt;
+	int shift;
+	Node root;
+	Object[] tail;
 	private final IPersistentMap _meta;
 
 	TransientVector(int cnt, int shift, Node root, Object[] tail, IPersistentMap _meta){
