@@ -9,7 +9,8 @@
 ; Author: Frantisek Sodomka
 
 (ns clojure.test-clojure.macros
-  (:use clojure.test))
+  (:use clojure.test)
+  (:require [clojure.test-helper :as helper]))
 
 ; http://clojure.org/macros
 
@@ -111,3 +112,53 @@
   (is (nil? (loop [x nil] (some->> x recur))))
   (is (= 0 (loop [x 0] (cond-> x false recur))))
   (is (= 0 (loop [x 0] (cond->> x false recur)))))
+
+(defn- wrapped? [exp]
+  (= 'clojure.core/identity (first exp)))
+
+(def ^:private not-wrapped? (complement wrapped?))
+
+(defn- expansions-carry-invoke-tag [wrap-check? & forms]
+  (doseq [form forms]
+    (testing (str (some->> form meta :tag (str "^")) " " form)
+      (let [exp (macroexpand-1 form)]
+        (is (wrap-check? exp))
+        (is (= (:tag (meta form)) (:tag (meta exp))))))))
+
+(defmacro map-with-meta [m md]
+  (list 'quote (with-meta m md)))
+
+(deftest macro-invocation-metadata
+  (testing "original motivating and similar cases"
+    (helper/should-not-reflect
+      (.length ^String (get-in {:a "foo"} [:a])))
+
+    (helper/should-not-reflect
+      (.length ^String (let [] (:a  {:a "foo"}))))
+
+    (helper/should-not-reflect
+      (.length ^String (when true (:a  {:a "foo"})))))
+
+  (testing "no needless wrapping"
+    (expansions-carry-invoke-tag not-wrapped?
+       '^String (get-in {:a "foo"} [:a])
+       '^String (-> {:a "foo"} ^String (get :a)))
+
+    (testing "that hinting the return form still works as always"
+      (let [no-invoke-hint (macroexpand-1 '(-> {:a "foo"} ^String (get :a)))]
+        (is (not-wrapped? no-invoke-hint))
+        (is (= 'String (:tag (meta no-invoke-hint)))))))
+
+  (testing "no sensitivity to what the macro yields"
+    (expansions-carry-invoke-tag wrapped?
+       '^String (-> {:a "foo"} ^Object (get :a))
+       '^Long (-> 42)
+       '^clojure.lang.IPersistentVector (-> [1 2 3])
+       '^IPersistentList (-> ())
+       '^String (-> "foo")))
+
+  (testing "no corruption of metadata on returned values"
+    (let [res ^java.util.Map (map-with-meta {:a 1} {:foo :bar})]
+      (is (= {:a 1} res))
+      (is (= {:foo :bar} (meta res)))
+      (is (not (contains? (meta res) :tag))))))
