@@ -1133,6 +1133,18 @@
   (is (thrown? IllegalArgumentException (assoc [] 0 5 1)))
   (is (thrown? IllegalArgumentException (assoc {} :b -2 :a))))
 
+(deftest test-assoc-some
+  (testing "if v is nil, assoc-some returns the input map (identical)"
+    (doseq [m [nil {} {:x 1}]]
+      (is (identical? m (assoc-some m :a nil)))
+      (is (identical? m (assoc-some m :a nil :b nil :c nil)))))
+  (testing "if v is not nil, result is same as assoc"
+    (doseq [m [nil {} {:x 1}]
+            kvs [[:a 1] [:a false] [:a 1 :b 2] [:a 1 :b 2 :c 3]]]
+      (is (= (apply assoc m kvs) (apply assoc-some m kvs)))))
+  (testing "mix of nil and non-nil vs"
+    (is (= {:x 1 :a 1 :d false} (assoc-some {:x 1} :a 1 :b nil :c nil :d false)))))
+
 (deftest test-merge-deep
   ;; 0 arity
   (is (nil? (merge-deep)))
