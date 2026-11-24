@@ -76,7 +76,7 @@
                         result))]
          (if (reduced? result)
            @result
-           (recur result (bit-and 0xffe0 (+ aidx 32)))))
+           (recur result (bit-and-not (+ aidx 32) 0x1f))))
        result)))
   
   clojure.lang.ISeq

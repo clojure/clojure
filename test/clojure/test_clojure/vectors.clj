@@ -90,6 +90,12 @@
   (is (== 60 (let [prim-vec (into (vector-of :long) (range 1000))]
                (reduce + (subvec prim-vec 10 15))))))
 
+(deftest test-large-primitive-vector-reduce
+  ;; regression test for CLJ-2994
+  (is (= 2145354256 (reduce + (drop 1 (into (vector-of :long) (range 65504))))))
+  (is (= 2145419760 (reduce + (drop 1 (into (vector-of :long) (range 65505))))))
+  (is (= 2145419760 (reduce + (drop 1 (vec (range 65505)))))))
+
 (deftest test-vec-compare
   (let [nums      (range 1 100)
         ; randomly replaces a single item with the given value
