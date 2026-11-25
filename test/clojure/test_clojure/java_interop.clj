@@ -688,7 +688,22 @@
   (let [coll (java.util.ArrayList. [1 2 3 4 5])]
     (is (true? (.removeIf coll even?)))
     (is (= coll [1 3 5])))
-  
+
+  ;; pass Clojure set as Java predicate - function return
+  ;; is not boolean, so should throw on the mismatch
+  (let [coll (java.util.ArrayList. [1 2 3 4 5])
+        ocoll (identity (java.util.ArrayList. [1 2 3 4 5]))]
+    (is (thrown? ClassCastException (.removeIf coll #{1 2})))
+    (is (thrown? ClassCastException (.removeIf ocoll #{1 2}))))
+
+  ;; should explicitly coerce to use Clojure set as Java predicate
+  (let [coll (java.util.ArrayList. [1 2 3 4 5])
+        ocoll (identity (java.util.ArrayList. [1 2 3 4 5]))]
+    (is (true? (.removeIf coll #(boolean (#{1 2} %)))))
+    (is (= [3 4 5] coll))
+    (is (true? (.removeIf ocoll #(boolean (#{1 2} %)))))
+    (is (= [3 4 5] ocoll)))
+
   ;; binding type hint triggers coercion
   (is (instance? FileFilter
     (let [^FileFilter ff (fn [f] true)] ff)))

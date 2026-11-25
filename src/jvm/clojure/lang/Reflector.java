@@ -571,7 +571,6 @@ static public List<Method> getMethods(Class c, int arity, String name, boolean g
 private static Object coerceAdapterReturn(Object ret, Class targetType) {
 	if(targetType.isPrimitive()) {
 		switch (targetType.getName()) {
-			case "boolean": return RT.booleanCast(ret);
 			case "long":    return RT.longCast(ret);
 			case "double":  return RT.doubleCast(ret);
 			case "int":     return RT.intCast(ret);
