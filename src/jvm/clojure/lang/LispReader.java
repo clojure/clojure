@@ -57,7 +57,7 @@ static Symbol META = Symbol.intern("clojure.core", "meta");
 static Symbol DEREF = Symbol.intern("clojure.core", "deref");
 static Symbol READ_COND = Symbol.intern("clojure.core", "read-cond");
 static Symbol READ_COND_SPLICING = Symbol.intern("clojure.core", "read-cond-splicing");
-static Keyword UNKNOWN = Keyword.intern(null, "unknown");
+static Keyword UNKNOWN = RT.UNKNOWN;
 //static Symbol DEREF_BANG = Symbol.intern("clojure.core", "deref!");
 
 static IFn[] macros = new IFn[256];

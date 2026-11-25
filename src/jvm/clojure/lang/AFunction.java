@@ -17,7 +17,6 @@ import java.util.Comparator;
 
 public abstract class AFunction extends AFn implements IObj, Comparator, Fn, Serializable {
 
-private static final boolean SERIALIZATION_ALLOWED = Boolean.getBoolean("clojure.serializable.fns");
 private static final long serialVersionUID = 4469383498184457675L;
 
 public volatile MethodImplCache __methodImplCache;
@@ -64,23 +63,24 @@ public int compare(Object o1, Object o2){
         return n.intValue();
 }
 
+private static void checkDeserializeCode() throws NotSerializableException {
+	Object deserCode = RT.DESER_CODE.deref();
+	if(deserCode == Boolean.TRUE)
+		return;
+	if(deserCode == RT.UNKNOWN)
+		throw Util.runtimeException("Code deserialization not allowed - *deserialize-code* bound to :unknown");
+	throw new NotSerializableException();
+}
+
+@Serial
 private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
-	if(SERIALIZATION_ALLOWED)
-		in.defaultReadObject();
-	else
-		throw new NotSerializableException();
+	checkDeserializeCode();
+	in.defaultReadObject();
 }
 
+@Serial
 private void readObjectNoData() throws ObjectStreamException {
-	if(!SERIALIZATION_ALLOWED)
-		throw new NotSerializableException();
-}
-
-private void writeObject(ObjectOutputStream oos) throws IOException {
-	if(SERIALIZATION_ALLOWED)
-		oos.defaultWriteObject();
-	else
-		throw new NotSerializableException();
+	checkDeserializeCode();
 }
 
 }

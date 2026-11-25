@@ -6605,6 +6605,25 @@ fails, attempts to require sym's namespace and retries."
   "
   {:added "1.0"})
 
+(add-doc-and-meta *deserialize-code*
+  "Defaults to false or the value of the Java system property
+   'clojure.deserialize.code' (true / false / unknown).
+
+   Java deserialization of code objects may cause arbitrary code to
+   execute. This should never be done with untrusted sources.
+
+   Code deserialization is permitted only when *deserialize-code* is
+   true. When bound to false, code deserialization will throw
+   IOException (NotSerializableException) and no code can execute.
+
+   The system property can also be set to 'unknown' via
+   -Dclojure.deserialize.code=unknown, in which case the default binding
+   is :unknown and all code deserialization will throw RuntimeException in
+   all contexts where *deserialize-code* has not been explicitly bound to
+   true or false. This setting can be a useful diagnostic tool to ensure that
+   all of your deserialization occurs in considered contexts."
+  {:added "1.12.8"})
+
 (add-doc-and-meta *assert*
   "When set to logical false, 'assert' will omit assertion checks in
   compiled code. Defaults to true."

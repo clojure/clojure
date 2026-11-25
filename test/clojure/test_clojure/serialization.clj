@@ -160,7 +160,8 @@
       ;; but it is unbound
       (is (not (.hasRoot v2))))))
 
-(deftest function-serialization-fails-by-default
+(defn fn-serialization-helper
+  [expected]
   (let [capture 5]
     (doseq [f [(constantly 5)
                (fn [] 5)
@@ -168,7 +169,18 @@
                (constantly capture)
                (fn [] capture)
                #(do capture)]]
-      (is (thrown? java.io.IOException (-> f serialize deserialize))))))
+      (is (= expected
+            (try (-> f serialize deserialize)
+                 nil
+                 (catch Throwable t (class t))))))))
+
+(deftest function-serialization-fails-by-default
+  (binding [*deserialize-code* false]
+    (fn-serialization-helper java.io.NotSerializableException))
+  (binding [*deserialize-code* true]
+    (fn-serialization-helper nil))
+  (binding [*deserialize-code* :unknown]
+    (fn-serialization-helper RuntimeException)))
 
 (deftest check-unserializable-objects
   (are [t] (thrown? java.io.NotSerializableException (serialize t))
