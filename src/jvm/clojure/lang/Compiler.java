@@ -345,7 +345,8 @@ static final public Var CLEAR_SITES = Var.create(null).setDynamic();
 	STATEMENT,  //value ignored
 	EXPRESSION, //value required
 	RETURN,      //tail position relative to enclosing recur frame
-	EVAL
+	EVAL,
+        LETFN_EXPRESSION
 }
 
 public static final int JVM_BYTECODE_VERSION = V17;
@@ -4542,6 +4543,10 @@ static public class FnExpr extends ObjExpr{
 	static Expr parse(C context, ISeq form, String name) {
 		ISeq origForm = form;
 		FnExpr fn = new FnExpr(tagOf(form));
+        if(context == C.LETFN_EXPRESSION){
+            fn.letfn = true;
+            context = C.EXPRESSION;
+            }
 		Keyword retkey = Keyword.intern(null, "rettag");
 		Object rettag = RT.get(RT.meta(form), retkey);
 		fn.src = form;
@@ -4772,6 +4777,7 @@ static public class ObjExpr implements Expr{
 	IPersistentVector protocolCallsites;
 	//IPersistentSet varCallsites;
 	boolean onceOnly = false;
+    boolean letfn = false;
 
 	Object src;
 
@@ -4952,13 +4958,14 @@ static public class ObjExpr implements Expr{
 				}
 			else
 				{
-				//todo - only enable this non-private+writability for letfns where we need it
+                boolean mutableClose = onceOnly || letfn;
+				//only enable writability for once and letfns where we need it
 				if(lb.getPrimitiveType() != null)
-					cv.visitField(0 + (isVolatile(lb) ? ACC_VOLATILE : 0)
+					cv.visitField(0 + (isVolatile(lb) ? ACC_VOLATILE : 0) + (mutableClose ? 0 : ACC_FINAL)
 							, lb.name, Type.getType(lb.getPrimitiveType()).getDescriptor(),
 								  null, null);
 				else
-					cv.visitField(0 //+ (oneTimeUse ? 0 : ACC_FINAL)
+					cv.visitField(0 + (mutableClose ? 0 : ACC_FINAL)
 							, lb.name, OBJECT_TYPE.getDescriptor(), null, null);
 				}
 			}
@@ -6251,7 +6258,7 @@ public static class FnMethod extends ObjMethod{
 	public void doEmit(ObjExpr fn, ClassVisitor cv){
 		Method m = new Method(getMethodName(), getReturnType(), getArgTypes());
 
-		GeneratorAdapter gen = new GeneratorAdapter(ACC_PUBLIC,
+		GeneratorAdapter gen = new GeneratorAdapter(ACC_PUBLIC + ACC_FINAL,
 		                                            m,
 		                                            null,
 		                                            //todo don't hardwire this
@@ -6829,7 +6836,7 @@ public static class LetFnExpr implements Expr{
 				for(int i = 0; i < bindings.count(); i += 2)
 					{
 					Symbol sym = (Symbol) bindings.nth(i);
-					Expr init = analyze(C.EXPRESSION, bindings.nth(i + 1), sym.name);
+					Expr init = analyze(C.LETFN_EXPRESSION, bindings.nth(i + 1), sym.name);
 					LocalBinding lb = (LocalBinding) lbs.nth(i / 2);
 					lb.init = init;
 					BindingInit bi = new BindingInit(lb, init);
@@ -9204,7 +9211,7 @@ public static class NewInstanceMethod extends ObjMethod{
 			for(int i=0;i<exclasses.length;i++)
 				extypes[i] = Type.getType(exclasses[i]);
 			}
-		GeneratorAdapter gen = new GeneratorAdapter(ACC_PUBLIC,
+		GeneratorAdapter gen = new GeneratorAdapter(ACC_PUBLIC + (obj.isDeftype()?0:ACC_FINAL),
 		                                            m,
 		                                            null,
 		                                            extypes,
