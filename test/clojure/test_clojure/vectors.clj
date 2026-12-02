@@ -431,6 +431,33 @@
   (is (= 25 (reduce-kv + 10 [2 4 6])))
   (is (= 25 (reduce-kv + 10 (subvec [0 2 4 6] 1)))))
 
+(deftest test-reduce-kv-prim-vectors
+  (testing "prim vector on vector reduce-kv tests"
+    (is (= 10 (reduce-kv + 10 (vector-of :long))))
+    (is (= 25 (reduce-kv + 10 (vector-of :long 2 4 6)))))
+
+  (testing "reduced at different points comparing vector and vector-of"
+    (let [calls (atom 0)
+          stop-at (fn [n] (fn [acc k x]
+                            (swap! calls inc)
+                            (let [acc (+ acc k x)]
+                              (if (= k n) (reduced acc) acc))))]
+      (doseq [c [0 1 2 4 8 16 32 64 128 256]]
+        (let [src (vec (range c))]
+          (doseq [i (range c)
+                  type [:short :int :long :float :double]]
+            (let [_ (reset! calls 0)
+                  v (into (vector-of type) src)
+                  vret (reduce-kv (stop-at i) 10 v)
+                  vcalls @calls
+
+                  _ (reset! calls 0)
+                  pv (into [] v)
+                  pvret (reduce-kv (stop-at i) 10 pv)
+                  pvcalls @calls]
+              (is (= pvret vret))
+              (is (= pvcalls vcalls)))))))))
+
 (deftest test-vector-eqv-to-non-counted-types
   (is (not= (range) [0 1 2]))
   (is (not= [0 1 2] (range)))

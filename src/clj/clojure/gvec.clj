@@ -321,6 +321,24 @@ Object
 
   (valAt [this k] (.valAt this k nil))
 
+  clojure.lang.IKVReduce
+  (kvreduce [this f init]
+    (loop [i 0 acc init]
+      (if (< i cnt)
+        (let [arr (.arrayFor this i)
+              len (.alength am arr)
+              acc (loop [j 0 acc acc]
+                    (if (< j len)
+                      (let [acc (f acc (+ i j) (.aget am arr j))]
+                        (if (reduced? acc)
+                          acc
+                          (recur (inc j) acc)))
+                      acc))]
+          (if (reduced? acc)
+            @acc
+            (recur (+ i len) acc)))
+        acc)))
+
   clojure.lang.IFn
   (invoke [this k]
     (if (clojure.lang.Util/isInteger k)
