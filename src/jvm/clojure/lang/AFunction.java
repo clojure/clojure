@@ -72,13 +72,11 @@ private static void checkDeserializeCode() throws NotSerializableException {
 	throw new NotSerializableException();
 }
 
-@Serial
 private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
 	checkDeserializeCode();
 	in.defaultReadObject();
 }
 
-@Serial
 private void readObjectNoData() throws ObjectStreamException {
 	checkDeserializeCode();
 }
