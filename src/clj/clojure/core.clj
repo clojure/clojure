@@ -5244,8 +5244,14 @@
   at end (defaults to length of string), exclusive."
   {:added "1.0"
    :static true}
-  (^String [^String s start] (. s (substring start)))
-  (^String [^String s start end] (. s (substring start end))))
+  (^String [^CharSequence s start]
+   (if (string? s)
+     (. ^String s (substring start))
+     (.toString (.subSequence s start (.length s)))))
+  (^String [^CharSequence s start end]
+   (if (string? s)
+     (. ^String s (substring start end))
+     (.toString (.subSequence s start end)))))
 
 (defn max-key
   "Returns the x for which (k x), a number, is greatest.
