@@ -2130,7 +2130,9 @@
   Subsequently, in a thread from a thread pool, the state of the agent
   will be set to the value of:
 
-  (apply action-fn state-of-agent args)"
+  (apply action-fn state-of-agent args)
+
+  Conveys dynamic bindings to the executing thread."
   {:added "1.0"
    :static true}
   [^clojure.lang.Agent a f & args]
@@ -2141,7 +2143,9 @@
   agent immediately. Subsequently, in a separate thread, the state of
   the agent will be set to the value of:
 
-  (apply action-fn state-of-agent args)"
+  (apply action-fn state-of-agent args)
+
+  Conveys dynamic bindings to the executing thread."
   {:added "1.0"
    :static true}
   [^clojure.lang.Agent a f & args]
@@ -7410,7 +7414,8 @@ fails, attempts to require sym's namespace and retries."
   invoke the body in another thread, and will cache the result and
   return it on all subsequent calls to deref/@. If the computation has
   not yet finished, calls to deref/@ will block, unless the variant of
-  deref with timeout is used. See also - realized?."
+  deref with timeout is used. Conveys dynamic bindings to the executing
+  thread. See also - realized?."
   {:added "1.1"}
   [& body] `(future-call (^{:once true} fn* [] ~@body)))
 
@@ -7432,7 +7437,8 @@ fails, attempts to require sym's namespace and retries."
   parallel computation stays ahead of the consumption, but doesn't
   realize the entire result unless required. Only useful for
   computationally intensive functions where the time of f dominates
-  the coordination overhead."
+  the coordination overhead. Conveys dynamic bindings to the
+  executing thread."
   {:added "1.0"
    :static true}
   ([f coll]
