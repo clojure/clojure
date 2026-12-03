@@ -7263,7 +7263,7 @@ public static class RecurExpr implements Expr, MaybePrimitiveExpr{
 		public Expr parse(C context, Object frm) {
 			int line = lineDeref();
 			int column = columnDeref();
-			String source = (String) SOURCE.deref();
+			String source = (String) SOURCE_PATH.deref();
 
 			// In :once fn, recur to head invalidates :once
 			ObjMethod method = (ObjMethod)METHOD.deref();
