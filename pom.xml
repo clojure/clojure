@@ -35,7 +35,7 @@
 
   <properties>
     <directlinking>true</directlinking>
-    <project.build.outputTimestamp>2026-12-04T21:10:32Z</project.build.outputTimestamp>
+    <project.build.outputTimestamp>${git.commit.time}</project.build.outputTimestamp>
   </properties>
 
   <dependencies>
