@@ -223,6 +223,59 @@
 (def ^{:private true :dynamic true}
   assert-valid-fdecl (fn [fdecl]))
 
+(clojure.core/import* "java.lang.invoke.MethodHandles")
+(clojure.core/import* "java.lang.invoke.MethodHandle")
+(clojure.core/import* "java.lang.invoke.MethodType")
+(clojure.core/import* "clojure.lang.RT")
+(clojure.core/import* "clojure.lang.Numbers")
+(clojure.core/import* "clojure.lang.Util")
+
+(def
+ ^{:doc "Given some class c, returns a predicative MH that tests if its single arg isA c"
+   :added "1.13"}
+ mh-instance-of
+ (fn [c]
+   (.bindTo (.findVirtual (MethodHandles/publicLookup) Class "isInstance"
+                          (MethodType/methodType Boolean/TYPE Object))
+            c)))
+
+(def
+ ^{:doc "Given some pred fn, returns a predicative MH that tests
+ if its single arg satisfies pred, with ordinary Clojure truthiness
+ treatment of the return value"
+   :added "1.13"}
+ mh-on-pred
+ (fn [pred]
+   (let [lookup (MethodHandles/publicLookup)
+         imh (.findVirtual lookup clojure.lang.IFn "invoke" (MethodType/genericMethodType 1))
+         frmh
+         (MethodHandles/filterReturnValue
+          imh
+          (.findStatic lookup clojure.lang.RT "booleanCast" (MethodType/methodType Boolean/TYPE Object)))]
+     (.bindTo frmh pred))))
+
+(def
+ ^{:doc "Given an arity and a fn f, returns a MH that invokes that arity of f"
+   :added "1.13"}
+ mh-on-fn
+ (fn [arity f]
+   (.bindTo (.findVirtual (MethodHandles/publicLookup) clojure.lang.IFn "invoke"
+                          (MethodType/genericMethodType arity))
+            f)))
+
+(def
+ ^{:doc "Given pred, target and fault MHs, reurns a MH that
+ invokes target if pred is true for the first arg, else invokes fault"
+   :added "1.13"}
+ mh-guard-first-arg
+ (fn [pred-mh target-mh fault-mh]
+   (MethodHandles/guardWithTest
+    (MethodHandles/dropArgumentsToMatch
+     pred-mh 0
+     (.parameterList (MethodHandle/.type target-mh)) 0)
+    target-mh
+    fault-mh)))
+
 (def
  ^{:doc "this fn exists to support keyword callsites and is not
          intended for other use"
@@ -230,40 +283,31 @@
  get-const-kw-callsite
  (fn gck
    ([]
-      (fn [cache!]
+      (fn [cache! arity]
         (let [find-and-cache-invoker
               (fn [m k]
                 (let [cache (cache!)
-                      len (clojure.lang.RT/get cache :state)
-                      fault (clojure.lang.RT/get cache :fn)
-                      invoke
-                      (if (clojure.lang.Numbers/gte len 8)
-                        gck
-                        (if (instance? clojure.lang.IKeywordLookup m)
-                          (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k fault)
-                          (fn
-                            ([m k]
+                      len (RT/get cache :state)
+                      c (Util/classOf m)
+                      cache? (if c (Numbers/lte len 8))
+                      fault-mh (RT/get cache :target)
+                      invoke (if cache?
                                (if (instance? clojure.lang.IKeywordLookup m)
-                                 (fault m k)
-                                 (clojure.lang.RT/get m k)))
-                            ([m k nf]
-                               (if (instance? clojure.lang.IKeywordLookup m)
-                                 (fault m k nf)
-                                 (clojure.lang.RT/get m k nf))))))]
-                  (cache! {:fn invoke :state (clojure.lang.Numbers/inc len)})
+                                 (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k)
+                                 gck)
+                               gck)]
+                  (if cache?
+                    (cache! {:target (mh-guard-first-arg (mh-instance-of c) (mh-on-fn arity invoke) fault-mh)
+                             :state (Numbers/inc len)}))
                   invoke))]
           {:state 0
-           :fn
-           (fn
-             ([m k]
-                (let [invoke (find-and-cache-invoker m k)]               
-                  (invoke m k)))
-             ([m k nf]
-                (let [invoke (find-and-cache-invoker m k)]
-                  (invoke m k nf))))})))
-   ([m k] (clojure.lang.RT/get m k))
-   ([m k nf] (clojure.lang.RT/get m k nf))))
-
+           :target
+           (mh-on-fn arity
+                     (fn
+                       ([m k] ((find-and-cache-invoker m k) m k))
+                       ([m k nf] ((find-and-cache-invoker m k) m k nf))))})))
+   ([m k] (RT/get m k))
+   ([m k nf] (RT/get m k nf))))
 
 (def
  ^{:private true}

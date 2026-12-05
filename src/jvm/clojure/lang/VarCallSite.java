@@ -16,7 +16,7 @@ import java.lang.invoke.*;
 
 public class VarCallSite extends MutableCallSite{
 
-final static Keyword FN_K = Keyword.intern(null, "fn");
+final static Keyword TARGET_K = Keyword.intern(null, "target");
 final static Keyword STATE_K = Keyword.intern(null, "state");
 
 private final MethodHandle ifnmh;
@@ -33,21 +33,21 @@ public VarCallSite(MethodType mt, MethodHandle ifnmh, IFn init){
             var nextCache = cache;
             if(RT.booleanCast(RT.contains(cmap,STATE_K)))
                 nextCache = RT.assoc(cache, STATE_K, RT.get(cmap,STATE_K));
-            var tfn = RT.get(cmap,FN_K);
-            if(tfn != null){
-                setInvoker(tfn);
-                nextCache = RT.assoc(nextCache, FN_K, tfn);
-                }
+            var t = RT.get(cmap,TARGET_K);
+            if(t != null){
+                setTarget((MethodHandle) t);
+                nextCache = RT.assoc(nextCache, TARGET_K, t);
+            }
             cache = nextCache;
             return null;
         }
     };
-    this.cache = init.invoke(cacheFn);
-    setInvoker(RT.get(cache, FN_K));
-}
-
-private void setInvoker(Object invokeFn){
-    setTarget(ifnmh.bindTo(invokeFn));
+    this.cache = init.invoke(cacheFn, ifnmh.type().parameterCount() - 1);
+    var t = RT.get(cache,TARGET_K);
+    if(t != null)
+        setTarget((MethodHandle) t);
+    else
+        throw new IllegalArgumentException("bootstrap callsite must supply :target");
 }
 
 public static CallSite bootstrap(MethodHandles.Lookup lookup, String instruction, MethodType type,

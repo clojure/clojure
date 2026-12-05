@@ -15,44 +15,32 @@ package clojure.lang;
 public interface IKeywordLookup{
 ILookupThunk getLookupThunk(Keyword k);
 
-default IFn getLookupFn(Object k, IFn fault){
+default IFn getLookupFn(Object k){
     ILookupThunk t = getLookupThunk((Keyword) k);
     if(t == null){
-        Class c = this.getClass();
-        return getNonFieldFn(fault, c);
+        return getNonFieldFn();
     }
-
-    return getFieldFn(fault, t);
+    return getFieldFn(t);
 }
 
-private static AFn getFieldFn(IFn fault, ILookupThunk t){
+private static AFn getFieldFn(ILookupThunk t){
     return new AFn(){
         public Object invoke(Object m, Object k){
-            Object ret = t.get(m);
-            if(ret == t)
-                return fault.invoke(m, k);
-            return ret;
+            return t.get(m);
         }
         public Object invoke(Object m, Object k, Object nf){
-            Object ret = t.get(m);
-            if(ret == t)
-                return fault.invoke(m, k, nf);
-            return ret;
+            return t.get(m);
         }
     };
 }
 
-private static AFn getNonFieldFn(IFn fault, Class c){
+private static AFn getNonFieldFn(){
     return new AFn(){
         public Object invoke(Object m, Object k){
-            if(Util.classOf(m) == c)
                 return RT.get(m, k);
-            return fault.invoke(m, k);
         }
         public Object invoke(Object m, Object k, Object nf){
-            if(Util.classOf(m) == c)
                 return RT.get(m, k, nf);
-            return fault.invoke(m, k, nf);
         }
     };
 }

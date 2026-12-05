@@ -223,9 +223,8 @@
                                                   ~'thunk)))])
                                 base-fields))
                            nil)))
-                `(getLookupFn [this# k# fault#]
-                   (let [~'gclass (class this#)
-                         ~'gfault fault#]              
+                `(getLookupFn [this# k#]
+                   (let [~'gclass (class this#)]              
                      (case k#
                            ~@(let [hinted-target (with-meta 'gtarget {:tag tagname})] 
                                (mapcat 
@@ -233,23 +232,15 @@
                                   [(keyword fld)
                                    `(fn
                                       ([~'gtarget ~'gk]
-                                       (if (identical? (class ~'gtarget) ~'gclass)
-                                         (. ~hinted-target ~(symbol (str "-" fld)))
-                                         (~'gfault ~'gtarget ~'gk)))
+                                         (. ~hinted-target ~(symbol (str "-" fld))))
                                       ([~'gtarget ~'gk ~'gnf]
-                                       (if (identical? (class ~'gtarget) ~'gclass)
-                                         (. ~hinted-target ~(symbol (str "-" fld)))
-                                         (~'gfault ~'gtarget ~'gk ~'gnf))))])
+                                         (. ~hinted-target ~(symbol (str "-" fld)))))])
                                 base-fields))
                            (fn
                              ([~'gtarget ~'gk]
-                                (if (identical? (class ~'gtarget) ~'gclass)
-                                  (clojure.lang.RT/get (~'.-__extmap ~(with-meta 'gtarget {:tag tagname})) ~'gk)
-                                  (~'gfault ~'gtarget ~'gk)))
+                                (clojure.lang.RT/get (~'.-__extmap ~(with-meta 'gtarget {:tag tagname})) ~'gk))
                              ([~'gtarget ~'gk ~'gnf]
-                                (if (identical? (class ~'gtarget) ~'gclass)
-                                  (clojure.lang.RT/get (~'.-__extmap ~(with-meta 'gtarget {:tag tagname})) ~'gk ~'gnf)
-                                  (~'gfault ~'gtarget ~'gk ~'gnf))))))))])
+                                (clojure.lang.RT/get (~'.-__extmap ~(with-meta 'gtarget {:tag tagname})) ~'gk ~'gnf)))))))])
       (imap [[i m]] 
             [(conj i 'clojure.lang.IPersistentMap)
              (conj m 
