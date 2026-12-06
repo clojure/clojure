@@ -754,7 +754,7 @@ static public Object pop(Object x){
 
 private static final Object REQ_NOT_FOUND = new Object();
 
-static public String reqmsg(Object key){
+static public String reqMessage(Object key){
     String msg = "Missing required key: ";
     if(key instanceof String)
         return msg + "\"" + key + "\"";
@@ -762,10 +762,14 @@ static public String reqmsg(Object key){
         return msg + key;
 }
 
+static public Object reqThrow(Object key){
+	throw new IllegalArgumentException(reqMessage(key));
+}
+
 static public Object req(Object coll, Object key){
     Object v = get(coll, key, REQ_NOT_FOUND);
     if(v == REQ_NOT_FOUND)
-        throw new IllegalArgumentException(reqmsg(key));
+        return reqThrow(key);
     else
         return v;
 }

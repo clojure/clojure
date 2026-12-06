@@ -1611,9 +1611,80 @@
   ([map key not-found]
    (. clojure.lang.RT (get map key not-found))))
 
+(defn mh-comp
+  "Takes a set of MHs and returns a MH that is the composition of
+  those.  The returned MH takes the number of args of the rightmost
+  MH, applies the rightmost of MHs to the args, the next
+  MH (right-to-left) to the result, etc."
+  {:added "1.13"}
+  ([] (MethodHandles/identity Object))
+  ([mhf] mhf)
+  ([mhf mhg] (MethodHandles/filterReturnValue mhg mhf))
+  ([mhf mhg & mhs]
+     (reduce1 mh-comp (list* mhf mhg mhs))))
+
+(defn mh-bind-first
+  "Given a MH and a value v, binds the first arg of MH to v and
+  returns a MH of one fewer args"
+  {:added "1.13"}
+  [^MethodHandle mh v] (.bindTo mh v))
+
+(defn mh-bind-last
+  "Given a MH and a value v, binds the last arg of MH to v and
+  returns a MH of one fewer args"
+  {:added "1.13"}
+  [^MethodHandle mh v]
+  (let [mht (MethodHandle/.type mh)
+        params (.parameterList mht)]
+    (.bindTo
+     (MethodHandles/permuteArguments
+      mh
+      (MethodType/methodType (.returnType mht)
+                             ^java.util.List (conj (vec (rest params)) (first params)))
+      (Numbers/int_array (conj (vec (clojure.lang.LongRange/create 1 (count params))) 0)))
+     v)))
+
+(def
+ ^{:doc "this fn exists to support keyword callsites and is not
+         intended for other use"
+   :added "1.13"}
+ req-const-kw-callsite
+ (fn rck
+   ([]
+      (fn [cache! arity]
+        (let [get3 (fn [m k nf] (RT/get m k nf))
+              find-and-cache-invoker
+              (fn [m k]
+                (let [cache (cache!)
+                      len (RT/get cache :state)
+                      c (Util/classOf m)
+                      cache? (if c (Numbers/lte len 8))]
+                  (when cache?
+                    (let [fault-mh (RT/get cache :target)
+                          invoke (if (instance? clojure.lang.IKeywordLookup m)
+                                   (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k)
+                                   get3)
+                          invoke-mh (mh-bind-last (mh-on-fn 3 invoke) rck)
+                          check-ret (fn [ret]
+                                      (if (identical? ret rck)
+                                        (RT/reqThrow k)
+                                        ret))
+                          target (mh-comp
+                                  (mh-on-fn 1 check-ret)
+                                  (mh-guard-first-arg (mh-instance-of c)
+                                                      invoke-mh fault-mh))]
+                      (cache! {:target target :state (Numbers/inc len)})))
+                  rck))]
+          {:state 0
+           :target
+           (mh-on-fn arity (fn [m k] ((find-and-cache-invoker m k) m k)))})))
+   ([m k] (RT/req m k))))
+
 (defn req!
   "Like arity-2 'get', but throws if key not present."
-  {:inline (fn  [m k] `(clojure.lang.RT/req ~m ~k))
+  {:inline (fn [m k] (if (keyword? k)
+                       `(^:cache req-const-kw-callsite ~m ~k)
+                       `(clojure.lang.RT/req ~m ~k)))
    :inline-arities #{2}
    :added "1.13"}
   [m k]
