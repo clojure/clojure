@@ -76,7 +76,7 @@
                         result))]
          (if (reduced? result)
            @result
-           (recur result (bit-and 0xffe0 (+ aidx 32)))))
+           (recur result (bit-and-not (+ aidx 32) 0x1f))))
        result)))
   
   clojure.lang.ISeq
@@ -320,6 +320,24 @@ Object
       not-found))
 
   (valAt [this k] (.valAt this k nil))
+
+  clojure.lang.IKVReduce
+  (kvreduce [this f init]
+    (loop [i 0 acc init]
+      (if (< i cnt)
+        (let [arr (.arrayFor this i)
+              len (.alength am arr)
+              acc (loop [j 0 acc acc]
+                    (if (< j len)
+                      (let [acc (f acc (+ i j) (.aget am arr j))]
+                        (if (reduced? acc)
+                          acc
+                          (recur (inc j) acc)))
+                      acc))]
+          (if (reduced? acc)
+            @acc
+            (recur (+ i len) acc)))
+        acc)))
 
   clojure.lang.IFn
   (invoke [this k]

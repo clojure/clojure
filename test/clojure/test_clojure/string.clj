@@ -4,6 +4,15 @@
 
 (set! *warn-on-reflection* true)
 
+(deftest t-subs
+  (is (= "" (subs "" 0)))
+  (is (= "" (subs "" 0 0)))
+  (is (= "abc" (subs "abc" 0)))
+  (is (= "bc" (subs "abc" 1)))
+  (is (= "c" (subs "abc" 2)))
+  (is (= "ab" (subs "abc" 0 2)))
+  (is (= "ab" (subs (StringBuilder. "abc") 0 2))))
+
 (deftest t-split
   (is (= ["a" "b"] (s/split "a-b" #"-")))
   (is (= ["a" "b-c"] (s/split "a-b-c" #"-" 2)))

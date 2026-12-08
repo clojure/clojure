@@ -12,9 +12,11 @@
   (:import (java.io File BufferedInputStream
                     FileInputStream InputStreamReader InputStream
                     FileOutputStream OutputStreamWriter OutputStream
-                    ByteArrayInputStream ByteArrayOutputStream)
+                    ByteArrayInputStream ByteArrayOutputStream
+                    BufferedOutputStream)
            (clojure.lang RT)
-           (java.net URL URI Socket ServerSocket)))
+           (java.net URL URI Socket ServerSocket)
+           (java.nio.file Path Paths)))
 
 (defn temp-file
   [prefix suffix]
@@ -138,6 +140,7 @@
        (File. "bar baz qux") (URL. "file:bar%20baz%20qux")
        (File. "quux") (URI. "file:quux")
        (File. "abcíd/foo.txt") (URL. "file:abc%c3%add/foo.txt")
+       (File. "foo/bar.txt") (Paths/get "foo" (into-array String ["bar.txt"]))
        nil nil))
 
 (deftest test-resources-with-spaces
@@ -149,6 +152,22 @@
     (spit r "foobar")
     (is (= "foobar" (slurp r)))))
 
+(deftest test-path
+  (are [result args] (= (Path/of result (into-array String [])) (apply path args))
+    "foo" ["foo"]
+    "foo/bar" ["foo" "bar"]
+    "foo/bar/baz" ["foo" "bar" "baz"]
+    "foo/bar/baz" ["foo/bar" "baz"]
+    "foo/bar/baz" ["foo" "bar/baz"])
+  ;; child paths must be relative
+  (is (thrown? Exception (path "a/b" "/c"))))
+
+(deftest test-as-path
+  (is (nil? (as-path nil)))
+  (is (= (path "a/b") (as-path (file "a/b"))))
+  (is (= (path "a/b") (as-path "a/b")))
+  (is (= (path "a/b") (as-path (path "a/b")))))
+
 (deftest test-file
   (are [result args] (= (File. result) (apply file args))
        "foo" ["foo"]
@@ -159,6 +178,8 @@
        "foo" "file:foo"
        "baz" (URL. "file:baz")
        "quux" (URI. "file:quux"))
+  (is (= (as-url (File. "bar"))
+         (as-url (Paths/get "bar" (into-array String [])))))
   (is (nil? (as-url nil))))
 
 (deftest test-delete-file
@@ -194,12 +215,33 @@
             [[file File]
              [(FileInputStream. file) FileInputStream]
              [(BufferedInputStream. (FileInputStream. file)) BufferedInputStream]
+             [(.. file toPath) Path]
              [(.. file toURI) URI]
              [(.. file toURI toURL) URL]
              [(.. file toURI toURL toString) "URL as String"]
              [(.. file toString) "File as String"]]]
       (with-open [s (input-stream expr)]
         (stream-should-have s bytes msg)))))
+
+(deftest test-output-stream
+  (let [file (temp-file "test-output-stream" "txt")
+        content (apply str (concat "a" (repeat 500 "\u226a\ud83d\ude03")))
+        bytes (.getBytes content "UTF-8")]
+    (doseq [[expr msg]
+            [[file File]
+             [(FileOutputStream. file) FileOutputStream]
+             [(BufferedOutputStream. (FileOutputStream. file)) BufferedOutputStream]
+             [(.. file toPath) Path]
+             [(.. file toURI) URI]
+             [(.. file toURI toURL) URL]
+             [(.. file toURI toURL toString) "URL as String"]
+             [(.. file toString) "File as String"]]]
+      (with-open [s (output-stream expr)]
+        (.write s bytes 0 (alength bytes))
+        (.close s))
+      (when-not (instance? OutputStream expr)
+        (with-open [si (input-stream expr)]
+          (stream-should-have si bytes msg))))))
 
 (deftest test-streams-buffering
   (let [data (.getBytes "")]

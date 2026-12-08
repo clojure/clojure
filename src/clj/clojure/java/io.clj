@@ -20,7 +20,8 @@
               BufferedInputStream BufferedOutputStream
               CharArrayReader Closeable)
      (clojure.lang RT)
-     (java.net URI URL MalformedURLException Socket URLDecoder URLEncoder)))
+     (java.net URI URL MalformedURLException Socket URLDecoder URLEncoder)
+     (java.nio.file Path Files OpenOption StandardOpenOption)))
 
 (set! *warn-on-reflection* true)
 
@@ -37,8 +38,9 @@
 
 (defprotocol ^{:added "1.2"} Coercions
   "Coerce between various 'resource-namish' things."
-  (^{:tag java.io.File, :added "1.2"} as-file [x] "Coerce argument to a file.")
-  (^{:tag java.net.URL, :added "1.2"} as-url [x] "Coerce argument to a URL."))
+  (^{:tag File, :added "1.2"} as-file [x] "Coerce argument to a file.")
+  (^{:tag URL, :added "1.2"} as-url [x] "Coerce argument to a URL.")
+  (^{:tag Path, :added "1.13"} as-path [x] "Coerce argument to a Path."))
 
 (defn- escaped-utf8-urlstring->str [s]
   (-> (clojure.string/replace s "+" (URLEncoder/encode "+" "UTF-8"))
@@ -48,14 +50,22 @@
   nil
   (as-file [_] nil)
   (as-url [_] nil)
+  (as-path [_] nil)
   
   String
   (as-file [s] (File. s))
   (as-url [s] (RT/toUrl s))
+  (as-path [s] (Path/of ^String s (into-array String [])))
   
   File
   (as-file [f] f)
   (as-url [f] (RT/toUrl f))
+  (as-path [f] (File/.toPath f))
+
+  Path
+  (as-file [p] (.toFile p))
+  (as-url [p] (RT/toUrl (.toFile p)))
+  (as-path [p] p)
 
   URL
   (as-url [u] u)
@@ -64,10 +74,13 @@
       (as-file (escaped-utf8-urlstring->str
                 (.replace (.getFile u) \/ File/separatorChar)))
       (throw (IllegalArgumentException. (str "Not a file: " u)))))
+  (as-path [u]
+    (throw (IllegalArgumentException. (str "Can't convert URL to Path: " u))))
 
   URI
   (as-url [u] (.toURL u))
-  (as-file [u] (as-file (as-url u))))
+  (as-file [u] (as-file (as-url u)))
+  (as-path [u] (throw (IllegalArgumentException. (str "URI Can't convert URI to Path: " u)))))
 
 (defprotocol ^{:added "1.2"} IOFactory
   "Factory functions that create ready-to-use, buffered versions of
@@ -91,8 +104,8 @@
    Default implementations always return a java.io.BufferedReader.
 
    Default implementations are provided for Reader, BufferedReader,
-   InputStream, File, URI, URL, Socket, byte arrays, character arrays,
-   and String.
+   InputStream, File, Path, URI, URL, Socket, byte arrays,
+   character arrays, and String.
 
    If argument is a String, it tries to resolve it first as a URI, then
    as a local file name.  URIs with a 'file' protocol are converted to
@@ -109,7 +122,7 @@
    Default implementations always return a java.io.BufferedWriter.
 
    Default implementations are provided for Writer, BufferedWriter,
-   OutputStream, File, URI, URL, Socket, and String.
+   OutputStream, File, Path, URI, URL, Socket, and String.
 
    If the argument is a String, it tries to resolve it first as a URI, then
    as a local file name.  URIs with a 'file' protocol are converted to
@@ -125,8 +138,8 @@
   "Attempts to coerce its argument into an open java.io.InputStream.
    Default implementations always return a java.io.BufferedInputStream.
 
-   Default implementations are defined for InputStream, File, URI, URL,
-   Socket, byte array, and String arguments.
+   Default implementations are defined for InputStream, File, Path, URI,
+   URL, Socket, byte array, and String arguments.
 
    If the argument is a String, it tries to resolve it first as a URI, then
    as a local file name.  URIs with a 'file' protocol are converted to
@@ -142,8 +155,8 @@
   "Attempts to coerce its argument into an open java.io.OutputStream.
    Default implementations always return a java.io.BufferedOutputStream.
 
-   Default implementations are defined for OutputStream, File, URI, URL,
-   Socket, and String arguments.
+   Default implementations are defined for OutputStream, File, Path,
+   URI, URL, Socket, and String arguments.
 
    If the argument is a String, it tries to resolve it first as a URI, then
    as a local file name.  URIs with a 'file' protocol are converted to
@@ -232,13 +245,23 @@
     :make-input-stream (fn [^File x opts] (make-input-stream (FileInputStream. x) opts))
     :make-output-stream (fn [^File x opts] (make-output-stream (FileOutputStream. x (append? opts)) opts))))
 
+(extend Path
+  IOFactory
+  (assoc default-streams-impl
+    :make-input-stream (fn [^Path x opts] (make-input-stream (Files/newInputStream x (into-array OpenOption [])) opts))
+    :make-output-stream (fn [^Path x opts]
+                          (let [open-opts (if (append? opts)
+                                            [StandardOpenOption/CREATE StandardOpenOption/WRITE StandardOpenOption/APPEND]
+                                            [])]
+                            (make-output-stream (Files/newOutputStream x (into-array OpenOption open-opts)) opts)))))
+
 (extend URL
   IOFactory
   (assoc default-streams-impl
     :make-input-stream (fn [^URL x opts]
                          (make-input-stream
                           (if (= "file" (.getProtocol x))
-                            (FileInputStream. (as-file x))
+                            (FileInputStream. ^File (as-file x))
                             (.openStream x)) opts))
     :make-output-stream (fn [^URL x opts]
                           (if (= "file" (.getProtocol x))
@@ -323,6 +346,9 @@
   (with-open [out (FileOutputStream. output)]
     (do-copy input out opts)))
 
+(defmethod do-copy [InputStream Path] [^InputStream input ^Path output opts]
+  (do-copy input (as-file output) opts))
+
 (defmethod do-copy [Reader OutputStream] [^Reader input ^OutputStream output opts]
   (let [^"[C" buffer (make-array Character/TYPE (buffer-size opts))
         out (OutputStreamWriter. output (encoding opts))]
@@ -346,13 +372,22 @@
   (with-open [out (FileOutputStream. output)]
     (do-copy input out opts)))
 
+(defmethod do-copy [Reader Path] [^Reader input ^Path output opts]
+  (do-copy input (as-file output) opts))
+
 (defmethod do-copy [File OutputStream] [^File input ^OutputStream output opts]
   (with-open [in (FileInputStream. input)]
     (do-copy in output opts)))
 
+(defmethod do-copy [Path OutputStream] [^Path input ^OutputStream output opts]
+  (do-copy (as-file input) output opts))
+
 (defmethod do-copy [File Writer] [^File input ^Writer output opts]
   (with-open [in (FileInputStream. input)]
     (do-copy in output opts)))
+
+(defmethod do-copy [Path Writer] [^Path input ^Writer output opts]
+  (do-copy (as-file input) output opts))
 
 (defmethod do-copy [File File] [^File input ^File output opts]
   (with-open [in (-> input FileInputStream. .getChannel)
@@ -364,6 +399,9 @@
           (when (< pos sz)
             (recur pos)))))))
 
+(defmethod do-copy [Path Path] [^Path input ^Path output opts]
+  (do-copy (as-file input) (as-file output) opts))
+
 (defmethod do-copy [String OutputStream] [^String input ^OutputStream output opts]
   (do-copy (StringReader. input) output opts))
 
@@ -372,6 +410,9 @@
 
 (defmethod do-copy [String File] [^String input ^File output opts]
   (do-copy (StringReader. input) output opts))
+
+(defmethod do-copy [String Path] [^String input ^Path output opts]
+  (do-copy (StringReader. input) (as-file output) opts))
 
 (defmethod do-copy [char-array-type OutputStream] [input ^OutputStream output opts]
   (do-copy (CharArrayReader. input) output opts))
@@ -382,6 +423,9 @@
 (defmethod do-copy [char-array-type File] [input ^File output opts]
   (do-copy (CharArrayReader. input) output opts))
 
+(defmethod do-copy [char-array-type Path] [input ^Path output opts]
+  (do-copy (CharArrayReader. input) (as-file output) opts))
+
 (defmethod do-copy [byte-array-type OutputStream] [^"[B" input ^OutputStream output opts]
   (do-copy (ByteArrayInputStream. input) output opts))
 
@@ -391,10 +435,13 @@
 (defmethod do-copy [byte-array-type File] [^"[B" input ^File output opts]
   (do-copy (ByteArrayInputStream. input) output opts))
 
+(defmethod do-copy [byte-array-type Path] [^"[B" input ^Path output opts]
+  (do-copy (ByteArrayInputStream. input) (as-file output) opts))
+
 (defn copy
   "Copies input to output.  Returns nil or throws IOException.
-  Input may be an InputStream, Reader, File, byte[], char[], or String.
-  Output may be an OutputStream, Writer, or File.
+  Input may be an InputStream, Reader, File, Path, byte[], char[], or String.
+  Output may be an OutputStream, Writer, File, or Path.
 
   Options are key/value pairs and may be one of
 
@@ -417,6 +464,21 @@
     (if (.isAbsolute f)
       (throw (IllegalArgumentException. (str f " is not a relative path")))
       (.getPath f))))
+
+(defn ^Path path
+  "Returns a java.nio.file.Path, passing each arg to as-path.  Multiple-arg
+   versions treat the first argument as parent and subsequent args as
+   children relative to the parent."
+  {:added "1.13"}
+  ([arg]
+   (as-path arg))
+  ([parent child]
+   (let [child-path (as-path child)]
+     (when (Path/.isAbsolute child-path)
+       (throw (IllegalArgumentException. (str child-path " is not a relative path"))))
+     (Path/.resolve (as-path parent) child-path)))
+  ([parent child & more]
+   (reduce path (path parent child) more)))
 
 (defn ^File file
   "Returns a java.io.File, passing each arg to as-file.  Multiple-arg

@@ -1599,8 +1599,9 @@
   [coll key] (. clojure.lang.RT (contains coll key)))
 
 (defn get
-  "Returns the value mapped to key, not-found or nil if key not present
-  in associative collection, set, string, array, or ILookup instance."
+  "Returns the value mapped to key. Returns nil if the key is not present
+  in associative collection, set, string, array, or ILookup instance,
+  or the not-found value if supplied."
   {:inline (fn  [m k & nf] (if (keyword? k)
                              `(^:cache get-const-kw-callsite ~m ~k ~@nf)
                              `(clojure.lang.RT/get ~m ~k ~@nf)))
@@ -2289,7 +2290,9 @@
   Subsequently, in a thread from a thread pool, the state of the agent
   will be set to the value of:
 
-  (apply action-fn state-of-agent args)"
+  (apply action-fn state-of-agent args)
+
+  Conveys dynamic bindings to the executing thread."
   {:added "1.0"
    :static true}
   [^clojure.lang.Agent a f & args]
@@ -2300,7 +2303,9 @@
   agent immediately. Subsequently, in a separate thread, the state of
   the agent will be set to the value of:
 
-  (apply action-fn state-of-agent args)"
+  (apply action-fn state-of-agent args)
+
+  Conveys dynamic bindings to the executing thread."
   {:added "1.0"
    :static true}
   [^clojure.lang.Agent a f & args]
@@ -5256,13 +5261,18 @@
         (do (f) :ok)
         :no-test)))
 
+(defn regex?
+  "Returns true if x is an instance of java.util.regex.Pattern"
+  {:added "1.13"}
+  [x] (instance? java.util.regex.Pattern x))
+
 (defn re-pattern
   "Returns an instance of java.util.regex.Pattern, for use, e.g. in
   re-matcher."
   {:tag java.util.regex.Pattern
    :added "1.0"
    :static true}
-  [s] (if (instance? java.util.regex.Pattern s)
+  [s] (if (regex? s)
         s
         (. java.util.regex.Pattern (compile s))))
 
@@ -5403,8 +5413,14 @@
   at end (defaults to length of string), exclusive."
   {:added "1.0"
    :static true}
-  (^String [^String s start] (. s (substring start)))
-  (^String [^String s start end] (. s (substring start end))))
+  (^String [^CharSequence s start]
+   (if (string? s)
+     (. ^String s (substring start))
+     (.toString (.subSequence s start (.length s)))))
+  (^String [^CharSequence s start end]
+   (if (string? s)
+     (. ^String s (substring start end))
+     (.toString (.subSequence s start end)))))
 
 (defn max-key
   "Returns the x for which (k x), a number, is greatest.
@@ -6558,6 +6574,19 @@ fails, attempts to require sym's namespace and retries."
     (load-one lib true true))
   lib)
 
+(defn assoc-some
+  "Like assoc but if val is nil returns map unchanged."
+  {:added "1.13.0"}
+  ([map key val] (if (some? val) (assoc map key val) map))
+  ([map key val & kvs]
+   (let [ret (assoc-some map key val)]
+     (if kvs
+       (if (next kvs)
+         (recur ret (first kvs) (second kvs) (nnext kvs))
+         (throw (IllegalArgumentException.
+                  "assoc expects even number of arguments after map/vector, found odd number")))
+       ret))))
+
 ;;;;;;;;;;;;; nested associative ops ;;;;;;;;;;;
 
 (defn get-in
@@ -6946,6 +6975,25 @@ fails, attempts to require sym's namespace and retries."
   particular scope by binding *read-eval* to :unknown
   "
   {:added "1.0"})
+
+(add-doc-and-meta *deserialize-code*
+  "Defaults to false or the value of the Java system property
+   'clojure.deserialize.code' (true / false / unknown).
+
+   Java deserialization of code objects may cause arbitrary code to
+   execute. This should never be done with untrusted sources.
+
+   Code deserialization is permitted only when *deserialize-code* is
+   true. When bound to false, code deserialization will throw
+   IOException (NotSerializableException) and no code can execute.
+
+   The system property can also be set to 'unknown' via
+   -Dclojure.deserialize.code=unknown, in which case the default binding
+   is :unknown and all code deserialization will throw RuntimeException in
+   all contexts where *deserialize-code* has not been explicitly bound to
+   true or false. This setting can be a useful diagnostic tool to ensure that
+   all of your deserialization occurs in considered contexts."
+  {:added "1.12.8"})
 
 (add-doc-and-meta *assert*
   "When set to logical false, 'assert' will omit assertion checks in
@@ -7526,7 +7574,8 @@ fails, attempts to require sym's namespace and retries."
   invoke the body in another thread, and will cache the result and
   return it on all subsequent calls to deref/@. If the computation has
   not yet finished, calls to deref/@ will block, unless the variant of
-  deref with timeout is used. See also - realized?."
+  deref with timeout is used. Conveys dynamic bindings to the executing
+  thread. See also - realized?."
   {:added "1.1"}
   [& body] `(future-call (^{:once true} fn* [] ~@body)))
 
@@ -7548,7 +7597,8 @@ fails, attempts to require sym's namespace and retries."
   parallel computation stays ahead of the consumption, but doesn't
   realize the entire result unless required. Only useful for
   computationally intensive functions where the time of f dominates
-  the coordination overhead."
+  the coordination overhead. Conveys dynamic bindings to the
+  executing thread."
   {:added "1.0"
    :static true}
   ([f coll]
@@ -7775,7 +7825,8 @@ fails, attempts to require sym's namespace and retries."
 (defn partition-all
   "Returns a lazy sequence of lists like partition, but may include
   partitions with fewer than n items at the end.  Returns a stateful
-  transducer when no collection is provided."
+  transducer when no collection is provided. The transducer returns
+  vector partitions rather than lists."
   {:added "1.2"
    :static true}
   ([^long n]
@@ -8233,7 +8284,7 @@ fails, attempts to require sym's namespace and retries."
 
 (defn dedupe
   "Returns a lazy sequence removing consecutive duplicates in coll.
-  Returns a transducer when no collection is provided."
+  Returns a stateful transducer when no collection is provided."
   {:added "1.7"}
   ([]
    (fn [rf]

@@ -4427,10 +4427,15 @@ static class InvokeExpr implements Expr{
 					{
 					String primc = FnMethod.primInterface(args);
 					if(primc != null)
+						{
+						IPersistentMap meta =
+							(IPersistentMap)RT.conj(RT.conj(RT.meta(v), RT.meta(args)),
+													RT.meta(form));
 						return analyze(context,
 						               ((IObj)RT.listStar(Symbol.intern(".invokePrim"),
 						                                  ((Symbol) form.first()).withMeta(RT.map(RT.TAG_KEY, Symbol.intern(primc))),
-						                                  form.next())).withMeta((IPersistentMap)RT.conj(RT.meta(v), RT.meta(form))));
+						                                  form.next())).withMeta(meta));
+                        }
 					break;
 					}
 				}
@@ -6625,6 +6630,10 @@ public static class LocalBinding{
 	public Class getPrimitiveType(){
 		return maybePrimitiveType(init);
 	}
+
+	public int hashCode() {
+		return name.hashCode();
+	}
 }
 
 public static class LocalBindingExpr implements Expr, MaybePrimitiveExpr, AssignableExpr{
@@ -7293,7 +7302,7 @@ public static class RecurExpr implements Expr, MaybePrimitiveExpr{
 		public Expr parse(C context, Object frm) {
 			int line = lineDeref();
 			int column = columnDeref();
-			String source = (String) SOURCE.deref();
+			String source = (String) SOURCE_PATH.deref();
 
 			// In :once fn, recur to head invalidates :once
 			ObjMethod method = (ObjMethod)METHOD.deref();

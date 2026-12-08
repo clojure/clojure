@@ -183,7 +183,7 @@ itself (not its value) is returned. The reader macro #'x expands to (var x)."}})
 public definitions in all currently-loaded namespaces that match the
 str-or-pattern."
   [str-or-pattern]
-  (let [matches? (if (instance? java.util.regex.Pattern str-or-pattern)
+  (let [matches? (if (regex? str-or-pattern)
                    #(re-find str-or-pattern (str %))
                    #(.contains (str %) (str str-or-pattern)))]
     (sort (mapcat (fn [ns]

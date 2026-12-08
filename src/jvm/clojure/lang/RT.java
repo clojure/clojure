@@ -149,12 +149,13 @@ Symbol.intern("ExceptionInfo"), clojure.lang.ExceptionInfo.class
 // single instance of UTF-8 Charset, so as to avoid catching UnsupportedCharsetExceptions everywhere
 static public Charset UTF8 = Charset.forName("UTF-8");
 
+final public static Keyword UNKNOWN = Keyword.intern(null, "unknown");
 static Object readTrueFalseUnknown(String s){
 	if(s.equals("true"))
 		return Boolean.TRUE;
 	else if(s.equals("false"))
 		return Boolean.FALSE;
-	return Keyword.intern(null, "unknown");
+	return UNKNOWN;
 }
 
 static public final Object REQUIRE_LOCK = new Object();
@@ -174,6 +175,8 @@ final static Keyword CONST_KEY = Keyword.intern(null, "const");
 final static public Var AGENT = Var.intern(CLOJURE_NS, Symbol.intern("*agent*"), null).setDynamic();
 static Object readeval = readTrueFalseUnknown(System.getProperty("clojure.read.eval","true"));
 final static public Var READEVAL = Var.intern(CLOJURE_NS, Symbol.intern("*read-eval*"),  readeval).setDynamic();
+final static Object deserCode = readTrueFalseUnknown(System.getProperty("clojure.deserialize.code","false"));
+final static public Var DESER_CODE = Var.intern(CLOJURE_NS, Symbol.intern("*deserialize-code*"), deserCode).setDynamic();
 final static public Var DATA_READERS = Var.intern(CLOJURE_NS, Symbol.intern("*data-readers*"), RT.map()).setDynamic();
 final static public Var DEFAULT_DATA_READER_FN = Var.intern(CLOJURE_NS, Symbol.intern("*default-data-reader-fn*"), RT.map()).setDynamic();
 final static public Var DEFAULT_DATA_READERS = Var.intern(CLOJURE_NS, Symbol.intern("default-data-readers"), RT.map());

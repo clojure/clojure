@@ -24,7 +24,7 @@
   `(deftest ~name
      ~@(for [[x y] (partition 2 test-pairs)]
          (cond 
-          (instance? java.util.regex.Pattern y)
+          (regex? y)
           `(is (#'clojure.test-clojure.pprint.test-helper/back-match ~x ~y))
           (instance? java.lang.String y) `(is (= ~x (platform-newlines ~y)))
           :else `(is (= ~x ~y))))))
