@@ -4394,6 +4394,7 @@ static class InvokeExpr implements Expr{
 
 		if(RT.booleanCast(getCompilerOption(directLinkingKey))
            && fexpr instanceof VarExpr
+           && !RT.booleanCast(RT.get(((VarExpr)fexpr).meta, cacheKey))
            && context != C.EVAL)
 			{
 			Var v = ((VarExpr)fexpr).var;
