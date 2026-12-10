@@ -59,9 +59,8 @@ public int count(){
 }
 
 public Sequential drop(int n) {
-	int ii = i + n;
-	if (ii < s.length()) {
-		return new StringSeq(null, s, ii);
+	if (n < count()) {
+		return new StringSeq(null, s, i + n);
 	} else {
 		return null;
 	}

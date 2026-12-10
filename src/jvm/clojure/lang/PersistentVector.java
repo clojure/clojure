@@ -565,14 +565,14 @@ static public final class ChunkedSeq extends ASeq implements IChunkedSeq,Counted
 	}
 
 	public Sequential drop(int n) {
-		int o = offset + n;
-		if(o < node.length) { // in current array
-			return new ChunkedSeq(vec, node, i, o);
+		if(n < node.length - offset) { // in current array
+			return new ChunkedSeq(vec, node, i, offset + n);
 		} else {
-			int i = this.i +o;
-			if(i < vec.cnt) { // in vec
-				int newOffset = i%32;
-				return new ChunkedSeq(vec, vec.arrayFor(i), i-newOffset, newOffset);
+			int remaining = vec.cnt - (i + offset);
+			if(n < remaining) { // in vec
+				int index = i + offset + n;
+				int newOffset = index % 32;
+				return new ChunkedSeq(vec, vec.arrayFor(index), index - newOffset, newOffset);
 			} else {
 				return null;
 			}

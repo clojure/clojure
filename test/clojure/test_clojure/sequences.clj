@@ -921,7 +921,19 @@
     (seq [0 1 2 3 4 5])
     (range 6)
     (repeat 6 :x))
-  )
+
+  (testing "drop int overflow from CLJ-3007"
+    (doseq [[label s]
+            {"string seq"                    (seq "abc")
+             "string seq next"               (next (seq "abc"))
+             "vector seq"                    (seq [1 2 3])
+             "vector seq next"               (next (seq [1 2 3]))
+             "chunked seq at chunk boundary" (nthnext (seq (vec (range 40))) 32)
+             "chunked seq mid-chunk"         (nthnext (seq (vec (range 40))) 33)}]
+      (is (= () (drop Integer/MAX_VALUE s)) label)
+      (is (nil? (nthnext s Integer/MAX_VALUE)) label)
+      (is (= () (nthrest s Integer/MAX_VALUE)) label)
+      (is (= () (drop (dec Integer/MAX_VALUE) s)) label))))
 
 (deftest test-nthrest
   (are [x y] (= x y)
