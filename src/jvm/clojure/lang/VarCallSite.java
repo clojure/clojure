@@ -35,7 +35,7 @@ public VarCallSite(MethodType mt, MethodHandle ifnmh, IFn init){
                 nextCache = RT.assoc(cache, STATE_K, RT.get(cmap,STATE_K));
             var t = RT.get(cmap,TARGET_K);
             if(t != null){
-                setTarget((MethodHandle) t);
+                updateTarget((MethodHandle) t);
                 nextCache = RT.assoc(nextCache, TARGET_K, t);
             }
             cache = nextCache;
@@ -45,11 +45,16 @@ public VarCallSite(MethodType mt, MethodHandle ifnmh, IFn init){
     this.cache = init.invoke(cacheFn, ifnmh.type().parameterCount() - 1);
     var t = RT.get(cache,TARGET_K);
     if(t != null)
-        setTarget((MethodHandle) t);
+        updateTarget(t);
     else
         throw new IllegalArgumentException("bootstrap callsite must supply :target");
 }
 
+void updateTarget(Object target){
+    if(target instanceof IFn)
+        target = ifnmh.bindTo(target);
+    setTarget((MethodHandle) target);
+}
 public static CallSite bootstrap(MethodHandles.Lookup lookup, String instruction, MethodType type,
                                     String varName) {
     MethodType mt = type;
