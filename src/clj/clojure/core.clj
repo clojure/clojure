@@ -223,58 +223,7 @@
 (def ^{:private true :dynamic true}
   assert-valid-fdecl (fn [fdecl]))
 
-(clojure.core/import* "java.lang.invoke.MethodHandles")
-(clojure.core/import* "java.lang.invoke.MethodHandle")
-(clojure.core/import* "java.lang.invoke.MethodType")
 (clojure.core/import* "clojure.lang.RT")
-(clojure.core/import* "clojure.lang.Numbers")
-(clojure.core/import* "clojure.lang.Util")
-
-(def
- ^{:doc "Given some class c, returns a predicative MH that tests if its single arg isA c"
-   :added "1.13"}
- mh-instance-of
- (fn [c]
-   (.bindTo (.findVirtual (MethodHandles/publicLookup) Class "isInstance"
-                          (MethodType/methodType Boolean/TYPE Object))
-            c)))
-
-(def
- ^{:doc "Given some pred fn, returns a predicative MH that tests
- if its single arg satisfies pred, with ordinary Clojure truthiness
- treatment of the return value"
-   :added "1.13"}
- mh-on-pred
- (fn [pred]
-   (let [lookup (MethodHandles/publicLookup)
-         imh (.findVirtual lookup clojure.lang.IFn "invoke" (MethodType/genericMethodType 1))
-         frmh
-         (MethodHandles/filterReturnValue
-          imh
-          (.findStatic lookup clojure.lang.RT "booleanCast" (MethodType/methodType Boolean/TYPE Object)))]
-     (.bindTo frmh pred))))
-
-(def
- ^{:doc "Given an arity and a fn f, returns a MH that invokes that arity of f"
-   :added "1.13"}
- mh-on-fn
- (fn [arity f]
-   (.bindTo (.findVirtual (MethodHandles/publicLookup) clojure.lang.IFn "invoke"
-                          (MethodType/genericMethodType arity))
-            f)))
-
-(def
- ^{:doc "Given pred, target and fault MHs, reurns a MH that
- invokes target if pred is true for the first arg, else invokes fault"
-   :added "1.13"}
- mh-guard-first-arg
- (fn [pred-mh target-mh fault-mh]
-   (MethodHandles/guardWithTest
-    (MethodHandles/dropArgumentsToMatch
-     pred-mh 0
-     (.parameterList (MethodHandle/.type target-mh)) 0)
-    target-mh
-    fault-mh)))
 
 (def
  ^{:doc "this fn exists to support keyword callsites and is not
@@ -282,30 +231,7 @@
    :added "1.13"}
  get-const-kw-callsite
  (fn gck
-   ([]
-      (fn [cache! arity]
-        (let [find-and-cache-invoker
-              (fn [m k]
-                (let [cache (cache!)
-                      len (RT/get cache :state)
-                      c (Util/classOf m)
-                      cache? (if c (Numbers/lte len 8))
-                      fault-mh (RT/get cache :target)
-                      invoke (if cache?
-                               (if (instance? clojure.lang.IKeywordLookup m)
-                                 (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k)
-                                 gck)
-                               gck)]
-                  (if cache?
-                    (cache! {:target (mh-guard-first-arg (mh-instance-of c) (mh-on-fn arity invoke) fault-mh)
-                             :state (Numbers/inc len)}))
-                  invoke))]
-          {:state 0
-           :target
-           (mh-on-fn arity
-                     (fn
-                       ([m k] ((find-and-cache-invoker m k) m k))
-                       ([m k nf] ((find-and-cache-invoker m k) m k nf))))})))
+   ([] (fn [cache! arity] {:target gck}))
    ([m k] (RT/get m k))
    ([m k nf] (RT/get m k nf))))
 
@@ -1612,73 +1538,13 @@
   ([map key not-found]
    (. clojure.lang.RT (get map key not-found))))
 
-(defn mh-comp
-  "Takes a set of MHs and returns a MH that is the composition of
-  those.  The returned MH takes the number of args of the rightmost
-  MH, applies the rightmost of MHs to the args, the next
-  MH (right-to-left) to the result, etc."
-  {:added "1.13"}
-  ([] (MethodHandles/identity Object))
-  ([mhf] mhf)
-  ([mhf mhg] (MethodHandles/filterReturnValue mhg mhf))
-  ([mhf mhg & mhs]
-     (reduce1 mh-comp (list* mhf mhg mhs))))
-
-(defn mh-bind-first
-  "Given a MH and a value v, binds the first arg of MH to v and
-  returns a MH of one fewer args"
-  {:added "1.13"}
-  [^MethodHandle mh v] (.bindTo mh v))
-
-(defn mh-bind-last
-  "Given a MH and a value v, binds the last arg of MH to v and
-  returns a MH of one fewer args"
-  {:added "1.13"}
-  [^MethodHandle mh v]
-  (let [mht (MethodHandle/.type mh)
-        params (.parameterList mht)]
-    (.bindTo
-     (MethodHandles/permuteArguments
-      mh
-      (MethodType/methodType (.returnType mht)
-                             ^java.util.List (conj (vec (rest params)) (first params)))
-      (Numbers/int_array (conj (vec (clojure.lang.LongRange/create 1 (count params))) 0)))
-     v)))
-
 (def
  ^{:doc "this fn exists to support keyword callsites and is not
          intended for other use"
    :added "1.13"}
  req-const-kw-callsite
  (fn rck
-   ([]
-      (fn [cache! arity]
-        (let [get3 (fn [m k nf] (RT/get m k nf))
-              find-and-cache-invoker
-              (fn [m k]
-                (let [cache (cache!)
-                      len (RT/get cache :state)
-                      c (Util/classOf m)
-                      cache? (if c (Numbers/lte len 8))]
-                  (when cache?
-                    (let [fault-mh (RT/get cache :target)
-                          invoke (if (instance? clojure.lang.IKeywordLookup m)
-                                   (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k)
-                                   get3)
-                          invoke-mh (mh-bind-last (mh-on-fn 3 invoke) rck)
-                          check-ret (fn [ret]
-                                      (if (identical? ret rck)
-                                        (RT/reqThrow k)
-                                        ret))
-                          target (mh-comp
-                                  (mh-on-fn 1 check-ret)
-                                  (mh-guard-first-arg (mh-instance-of c)
-                                                      invoke-mh fault-mh))]
-                      (cache! {:target target :state (Numbers/inc len)})))
-                  rck))]
-          {:state 0
-           :target
-           (mh-on-fn arity (fn [m k] ((find-and-cache-invoker m k) m k)))})))
+   ([] (fn [cache! arity] {:target rck}))
    ([m k] (RT/req m k))))
 
 (defn req!
@@ -8707,3 +8573,69 @@ fails, attempts to require sym's namespace and retries."
   (when (not (map? m))
     (throw (IllegalArgumentException. "expected a map")))
   (selector-impl m))
+
+(require '[clojure.java.method-handles :as mh])
+
+(alter-var-root
+ #'get-const-kw-callsite
+ (constantly
+  (fn gck
+    ([]
+       (fn [cache! arity]
+         (let [find-and-cache-invoker
+               (fn [m k]
+                 (let [cache (cache!)
+                       len (RT/get cache :state)
+                       c (class m)
+                       cache? (when c (<= len 8))
+                       fault-mh (RT/get cache :target)
+                       invoke (if cache?
+                                (if (instance? clojure.lang.IKeywordLookup m)
+                                  (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k)
+                                  gck)
+                                gck)]
+                   (if cache?
+                     (cache! {:target (mh/if-first-arg (mh/instance-of c)
+                                                       (mh/on-fn arity invoke) fault-mh)
+                              :state (inc len)}))
+                   invoke))]
+           {:state 0
+            :target (mh/on-fn arity
+                              (fn
+                                ([m k] ((find-and-cache-invoker m k) m k))
+                                ([m k nf] ((find-and-cache-invoker m k) m k nf))))})))
+    ([m k] (RT/get m k))
+    ([m k nf] (RT/get m k nf)))))
+
+(alter-var-root
+ #'req-const-kw-callsite
+ (constantly
+  (fn rck
+    ([]
+       (fn [cache! arity]
+         (let [get3 (fn [m k nf] (RT/get m k nf))
+               find-and-cache-invoker
+               (fn [m k]
+                 (let [cache (cache!)
+                       len (RT/get cache :state)
+                       c (class m)
+                       cache? (when c (<= len 8))]
+                   (when cache?
+                     (let [fault-mh (RT/get cache :target)
+                           invoke (if (instance? clojure.lang.IKeywordLookup m)
+                                    (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k)
+                                    get3)
+                           invoke-mh (-> (mh/on-fn 3 invoke) (mh/bind-at 2 [rck]))
+                           check-ret (fn [ret]
+                                       (if (identical? ret rck)
+                                         (RT/reqThrow k)
+                                         ret))
+                           target (mh/comp
+                                   (mh/on-fn 1 check-ret)
+                                   (mh/if-first-arg (mh/instance-of c)
+                                                       invoke-mh fault-mh))]
+                       (cache! {:target target :state (inc len)})))
+                   rck))]
+           {:state 0
+            :target (mh/on-fn arity (fn [m k] ((find-and-cache-invoker m k) m k)))})))
+    ([m k] (RT/req m k)))))
