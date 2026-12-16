@@ -1,14 +1,16 @@
 ;   Copyright (c) Rich Hickey. All rights reserved.
 ;   The use and distribution terms for this software are covered by the
 ;   Eclipse Public License 1.0 (http://opensource.org/licenses/eclipse-1.0.php)
-;   which can be found in the file epl-v10.html at the root of this distribution.
+;   which can be found in the file e pl-v10.html at the root of this distribution.
 ;   By using this software in any fashion, you are agreeing to be bound by
 ;   the terms of this license.
 ;   You must not remove this notice, or any other, from this software.
 
 (ns 
   ^{:author "Rich Hickey",
-    :doc "This file defines Java MethodHandle functions for Clojure."}
+    :doc "This namespace defines Java MethodHandle helper functions for
+  Clojure. It is currently alpha and subject to change. Feedback
+  welcome"}
   clojure.java.method-handles
   (:refer-clojure :exclude [identity constantly boolean comp])
   (:require clojure.string)
@@ -48,37 +50,37 @@
    0 [Object]))
 
 (defn on-pred
- "Given some pred fn, returns a predicative MH that tests
- if its single arg satisfies pred, with ordinary Clojure truthiness
- treatment of the return value"
- {:added "1.13"}
- ^MethodHandle
- [pred]
- (-> (MethodHandles/publicLookup)
-     (.findVirtual IFn "invoke" (MethodType/genericMethodType 1))
-     (MethodHandles/filterReturnValue boolean)
-     (.bindTo pred)))
+  "Given some pred fn and an arity (defaults to 1 if not provided),
+ returns a predicative (boolean-returning) MH that tests if its args
+ satisfy pred, with ordinary Clojure truthiness treatment of the pred
+ return value"
+  {:added "1.13"}
+  (^MethodHandle [pred] (on-pred 1))
+  (^MethodHandle [pred arity]
+   (-> (MethodHandles/publicLookup)
+       (.findVirtual IFn "invoke" (MethodType/genericMethodType arity))
+       (MethodHandles/filterReturnValue boolean)
+       (.bindTo pred))))
 
 (defn on-fn
- "Given an arity and a fn f, returns a MH that invokes that arity of f"
- {:added "1.13"}
- ^MethodHandle
- [arity f]
- (-> (MethodHandles/publicLookup)
-     (.findVirtual IFn "invoke" (MethodType/genericMethodType arity))
-     (.bindTo f)))
-
-(defn if-first-arg
-  "Given pred, then and else MHs, returns a MH with the signature of
- then-mh that invokes then-mh if pred-mh is true for the first arg,
- else invokes else-mh"
+  "Given a fn f and an arity (defaults to 1 id not provided), returns
+ a MH that invokes that arity of f"
   {:added "1.13"}
-  ^MethodHandle
-  [pred-mh then-mh else-mh]
-  (-> pred-mh
-      (MethodHandles/dropArgumentsToMatch
-       0 (.parameterList (MethodHandle/.type then-mh)) 0)
-      (MethodHandles/guardWithTest then-mh else-mh)))
+  (^MethodHandle [f] (on-fn f 1))
+  (^MethodHandle [f arity]
+   (-> (MethodHandles/publicLookup)
+       (.findVirtual IFn "invoke" (MethodType/genericMethodType arity))
+       (.bindTo f))))
+
+(defn if-args
+  "Given pred-mh accepting a leading subsequence of the args to
+ then-mh and returning boolean, and 'then' and 'else' MHs, returns a
+ MH with the signature of then-mh that invokes then-mh if pred-mh is
+ true for those args, else invokes else-mh. See 'on-pred' which can
+ produce a suitable MH given a truthy-returning Clojure pred fn"
+  {:added "1.13"}
+  ^MethodHandle [pred-mh then-mh else-mh]
+  (MethodHandles/guardWithTest pred-mh then-mh else-mh))
 
 (defn comp
   "Takes a set of MHs and returns a MH that is the composition of

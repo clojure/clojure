@@ -8595,15 +8595,15 @@ fails, attempts to require sym's namespace and retries."
                                   gck)
                                 gck)]
                    (if cache?
-                     (cache! {:target (mh/if-first-arg (mh/instance-of c)
-                                                       (mh/on-fn arity invoke) fault-mh)
+                     (cache! {:target (mh/if-args (mh/instance-of c)
+                                                  (mh/on-fn invoke arity) fault-mh)
                               :state (inc len)}))
                    invoke))]
            {:state 0
-            :target (mh/on-fn arity
-                              (fn
+            :target (mh/on-fn (fn
                                 ([m k] ((find-and-cache-invoker m k) m k))
-                                ([m k nf] ((find-and-cache-invoker m k) m k nf))))})))
+                                ([m k nf] ((find-and-cache-invoker m k) m k nf)))
+                              arity)})))
     ([m k] (RT/get m k))
     ([m k nf] (RT/get m k nf)))))
 
@@ -8625,17 +8625,17 @@ fails, attempts to require sym's namespace and retries."
                            invoke (if (instance? clojure.lang.IKeywordLookup m)
                                     (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k)
                                     get3)
-                           invoke-mh (-> (mh/on-fn 3 invoke) (mh/bind-at 2 [rck]))
+                           invoke-mh (-> invoke (mh/on-fn 3) (mh/bind-at 2 [rck]))
                            check-ret (fn [ret]
                                        (if (identical? ret rck)
                                          (RT/reqThrow k)
                                          ret))
                            target (mh/comp
-                                   (mh/on-fn 1 check-ret)
-                                   (mh/if-first-arg (mh/instance-of c)
-                                                       invoke-mh fault-mh))]
+                                   (mh/on-fn check-ret)
+                                   (mh/if-args (mh/instance-of c)
+                                               invoke-mh fault-mh))]
                        (cache! {:target target :state (inc len)})))
                    rck))]
            {:state 0
-            :target (mh/on-fn arity (fn [m k] ((find-and-cache-invoker m k) m k)))})))
+            :target (mh/on-fn (fn [m k] ((find-and-cache-invoker m k) m k)) arity)})))
     ([m k] (RT/req m k)))))
