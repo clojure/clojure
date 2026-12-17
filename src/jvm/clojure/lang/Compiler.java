@@ -263,6 +263,7 @@ static final public Var ADD_ANNOTATIONS = Var.intern(Namespace.findOrCreate(Symb
 static final public Keyword disableLocalsClearingKey = Keyword.intern("disable-locals-clearing");
 static final public Keyword directLinkingKey = Keyword.intern("direct-linking");
 static final public Keyword elideMetaKey = Keyword.intern("elide-meta");
+static final public Keyword mhCallsitesKey = Keyword.intern("mh-callsites");
 
 static final public Var COMPILER_OPTIONS;
 
@@ -272,7 +273,8 @@ static public Object getCompilerOption(Keyword k){
 
     static
     {
-        Object compilerOptions = null;
+        //put defaults here
+        Object compilerOptions = (new PersistentArrayMap()).assoc(mhCallsitesKey, RT.T);
 
         for (Map.Entry e : System.getProperties().entrySet())
         {
@@ -4248,7 +4250,8 @@ static class InvokeExpr implements Expr{
 			emitProto(context,objx,gen);
 			}
         else if(fexpr instanceof VarExpr &&
-                RT.booleanCast(RT.get(((VarExpr)fexpr).meta, cacheKey))){
+                RT.booleanCast(RT.get(((VarExpr)fexpr).meta, cacheKey))
+                && RT.booleanCast((getCompilerOption(mhCallsitesKey)))){
             gen.visitLineNumber(line, gen.mark());
             emitVarCallSite(context,objx,gen);
         }
@@ -4446,14 +4449,17 @@ static class InvokeExpr implements Expr{
            && (RT.count(form) == 2 || RT.count(form) == 3)
            && shouldRegisterCallsites(KEYWORD_CALLSITES))
 			{
-            return analyze(context,((IObj)RT.listStar(Symbol.intern("clojure.core/get-const-kw-callsite")
-                                                    .withMeta(RT.map(cacheKey, RT.T)),
-                                            RT.second(form), RT.first(form), RT.next(RT.next(form))))
-                    .withMeta((IPersistentMap)RT.meta(form)));
-//			fexpr = new ConstantExpr(new KeywordCallSite(((KeywordExpr)fexpr).k));
-//			Expr target = analyze(context, RT.second(form));
-//			return new KeywordInvokeExpr((String) SOURCE.deref(), lineDeref(), columnDeref(), tagOf(form),
-//			                             (KeywordExpr) fexpr, target);
+            if(RT.booleanCast(getCompilerOption(mhCallsitesKey))){
+                return analyze(context, ((IObj) RT.listStar(Symbol.intern("clojure.core/get-const-kw-callsite")
+                                                                    .withMeta(RT.map(cacheKey, RT.T)),
+                                                            RT.second(form), RT.first(form), RT.next(RT.next(form))))
+                        .withMeta((IPersistentMap) RT.meta(form)));
+                }
+            else {
+			    Expr target = analyze(context, RT.second(form));
+			    return new KeywordInvokeExpr((String) SOURCE.deref(), lineDeref(), columnDeref(), tagOf(form),
+			                                 (KeywordExpr) fexpr, target);
+                }
 			}
 
 		PersistentVector args = PersistentVector.EMPTY;
