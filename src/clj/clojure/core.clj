@@ -8583,27 +8583,29 @@ fails, attempts to require sym's namespace and retries."
                           (.getLookupFn ^clojure.lang.IKeywordLookup m k)
                           arity)
 
-                         :else (mh/on-fn else-fn arity)))]
+                         :else (mh/on-fn else-fn arity)))
+      MAX_CHAIN 12]
   (alter-var-root
    #'get-const-kw-callsite
    (constantly
     (fn gck
       ([]
        (fn [cache! arity]
-         (let [maybe-cache-lookup
-               (fn [m k]
-                 (let [cache (cache!)
-                       len (RT/get cache :state)]
-                   (when (and m (<= len 8))
-                     (cache! {:target (mh/if-args (mh/instance-of (class m))
-                                                  (find-lookup-mh arity m k gck)
-                                                  (RT/get cache :target))
-                              :state (inc len)}))))]
-           {:state 0
-            :target (mh/on-fn (fn
-                                ([m k] (maybe-cache-lookup m k) (gck m k))
-                                ([m k nf] (maybe-cache-lookup m k) (gck m k nf)))
-                              arity)})))
+         (letfn [(maybe-cache-lookup [m k]
+                   (let [cache (cache!)
+                         dlist (RT/get cache :state)]
+                     (when (and m (< (count dlist) MAX_CHAIN))
+                       (let [dlist (conj dlist [(mh/instance-of (class m))
+                                                (find-lookup-mh arity m k gck)])]
+                         (cache! {:target (reduce (fn [else-mh [if-mh then-mh]]
+                                                    (mh/if-args if-mh then-mh else-mh))
+                                                  (mh/on-fn fault arity) dlist)
+                                  :state dlist})))))
+                 (fault
+                   ([m k] (maybe-cache-lookup m k) (gck m k))
+                   ([m k nf] (maybe-cache-lookup m k) (gck m k nf)))]
+           {:state ()
+            :target (mh/on-fn fault arity)})))
       ([m k] (RT/get m k))
       ([m k nf] (RT/get m k nf)))))
 
@@ -8613,17 +8615,19 @@ fails, attempts to require sym's namespace and retries."
     (fn rck
       ([]
        (fn [cache! _arity]
-         (let [maybe-cache-lookup
-               (fn [m k]
-                 (let [cache (cache!)
-                       len (RT/get cache :state)]
-                   (when (and m (<= len 8))
-                     (cache! {:target (mh/comp
-                                       (mh/on-fn #(if (identical? % rck) (RT/reqThrow k) %))
-                                       (mh/if-args (mh/instance-of (class m))
-                                                   (-> (find-lookup-mh 3 m k get) (mh/bind-at 2 [rck]))
-                                                   (RT/get cache :target)))
-                              :state (inc len)}))))]
-           {:state 0
-            :target (mh/on-fn (fn [m k] (maybe-cache-lookup m k) (rck m k)) 2)})))
+         (letfn [(maybe-cache-lookup [m k]
+                   (let [cache (cache!)
+                         dlist (RT/get cache :state)]
+                     (when (and m (< (count dlist) MAX_CHAIN))
+                       (let [dlist (conj dlist [(mh/instance-of (class m))
+                                                (-> (find-lookup-mh 3 m k get) (mh/bind-at 2 [rck]))])]
+                         (cache! {:target (reduce (fn [else-mh [if-mh then-mh]]
+                                                    (mh/comp
+                                                     (mh/on-fn #(if (identical? % rck) (RT/reqThrow k) %))
+                                                     (mh/if-args if-mh then-mh else-mh)))
+                                                  (mh/on-fn fault 2) dlist)
+                                  :state dlist})))))
+                 (fault [m k] (maybe-cache-lookup m k) (rck m k))]
+           {:state ()
+            :target (mh/on-fn fault 2)})))
       ([m k] (RT/req m k))))))
