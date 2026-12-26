@@ -8576,66 +8576,54 @@ fails, attempts to require sym's namespace and retries."
 
 (require '[clojure.java.method-handles :as mh])
 
-(alter-var-root
- #'get-const-kw-callsite
- (constantly
-  (fn gck
-    ([]
+(let [find-lookup-mh (fn [arity m k else-fn]
+                       (cond
+                         (instance? clojure.lang.IKeywordLookup m)
+                         (mh/on-fn
+                          (.getLookupFn ^clojure.lang.IKeywordLookup m k)
+                          arity)
+
+                         :else (mh/on-fn else-fn arity)))]
+  (alter-var-root
+   #'get-const-kw-callsite
+   (constantly
+    (fn gck
+      ([]
        (fn [cache! arity]
-         (let [find-and-cache-invoker
+         (let [maybe-cache-lookup
                (fn [m k]
                  (let [cache (cache!)
-                       len (RT/get cache :state)
-                       c (class m)
-                       cache? (when c (<= len 8))
-                       fault-mh (RT/get cache :target)
-                       invoke (if cache?
-                                (if (instance? clojure.lang.IKeywordLookup m)
-                                  (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k)
-                                  gck)
-                                gck)]
-                   (if cache?
-                     (cache! {:target (mh/if-args (mh/instance-of c)
-                                                  (mh/on-fn invoke arity) fault-mh)
-                              :state (inc len)}))
-                   invoke))]
+                       len (RT/get cache :state)]
+                   (when (and m (<= len 8))
+                     (cache! {:target (mh/if-args (mh/instance-of (class m))
+                                                  (find-lookup-mh arity m k gck)
+                                                  (RT/get cache :target))
+                              :state (inc len)}))))]
            {:state 0
             :target (mh/on-fn (fn
-                                ([m k] ((find-and-cache-invoker m k) m k))
-                                ([m k nf] ((find-and-cache-invoker m k) m k nf)))
+                                ([m k] (maybe-cache-lookup m k) (gck m k))
+                                ([m k nf] (maybe-cache-lookup m k) (gck m k nf)))
                               arity)})))
-    ([m k] (RT/get m k))
-    ([m k nf] (RT/get m k nf)))))
+      ([m k] (RT/get m k))
+      ([m k nf] (RT/get m k nf)))))
 
-(alter-var-root
- #'req-const-kw-callsite
- (constantly
-  (fn rck
-    ([]
-       (fn [cache! arity]
-         (let [get3 (fn [m k nf] (RT/get m k nf))
-               find-and-cache-invoker
+  (alter-var-root
+   #'req-const-kw-callsite
+   (constantly
+    (fn rck
+      ([]
+       (fn [cache! _arity]
+         (let [maybe-cache-lookup
                (fn [m k]
                  (let [cache (cache!)
-                       len (RT/get cache :state)
-                       c (class m)
-                       cache? (when c (<= len 8))]
-                   (when cache?
-                     (let [fault-mh (RT/get cache :target)
-                           invoke (if (instance? clojure.lang.IKeywordLookup m)
-                                    (.getLookupFn ^clojure.lang.IKeywordLookup m ^clojure.lang.Keyword k)
-                                    get3)
-                           invoke-mh (-> invoke (mh/on-fn 3) (mh/bind-at 2 [rck]))
-                           check-ret (fn [ret]
-                                       (if (identical? ret rck)
-                                         (RT/reqThrow k)
-                                         ret))
-                           target (mh/comp
-                                   (mh/on-fn check-ret)
-                                   (mh/if-args (mh/instance-of c)
-                                               invoke-mh fault-mh))]
-                       (cache! {:target target :state (inc len)})))
-                   rck))]
+                       len (RT/get cache :state)]
+                   (when (and m (<= len 8))
+                     (cache! {:target (mh/comp
+                                       (mh/on-fn #(if (identical? % rck) (RT/reqThrow k) %))
+                                       (mh/if-args (mh/instance-of (class m))
+                                                   (-> (find-lookup-mh 3 m k get) (mh/bind-at 2 [rck]))
+                                                   (RT/get cache :target)))
+                              :state (inc len)}))))]
            {:state 0
-            :target (mh/on-fn (fn [m k] ((find-and-cache-invoker m k) m k)) arity)})))
-    ([m k] (RT/req m k)))))
+            :target (mh/on-fn (fn [m k] (maybe-cache-lookup m k) (rck m k)) 2)})))
+      ([m k] (RT/req m k))))))
