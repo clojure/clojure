@@ -8631,3 +8631,39 @@ fails, attempts to require sym's namespace and retries."
            {:state ()
             :target (mh/on-fn fault 2)})))
       ([m k] (RT/req m k))))))
+
+
+(alter-var-root #'protocol-callsite-bootstrap
+ (constantly
+  (fn [proto methodk iface-fn]
+    (fn [cache! arity]
+      (let [v (:var proto)
+            ic (:on-interface proto)
+            imh (mh/on-virtual ic (munge (name methodk)) (dec arity))
+            iface-or #(mh/if-args (mh/instance-of ic) imh %)
+            v-contains #(mh/comp (mh/identical-to %)
+                                 (-> (mh/on-virtual clojure.lang.IDeref "deref" 0)
+                                     (mh/bind-first v)))]
+        (letfn [(init [proto]
+                  {:state {:proto proto :dlist ()}
+                   :target (iface-or (mh/on-fn fault arity))})
+                (fault [target & args]
+                  (let [proto (deref v)
+                        cache (cache!)
+                        pmf (protocol-method-invoker proto methodk target)]
+                    (when-not (identical? proto (-> cache :state :proto)) (cache! (init proto)))
+                    (maybe-cache target pmf)
+                    (apply pmf target args)))
+                (maybe-cache [target pmf]
+                  (let [cache (cache!)
+                        {:keys [dlist proto]} (:state cache)
+                        dlist (conj dlist [(mh/identical-to (class target))
+                                           (mh/pop (mh/on-fn pmf arity))])
+                        dchain (-> (reduce (fn [else-mh [if-mh then-mh]]
+                                            (mh/if-args if-mh then-mh else-mh))
+                                           (mh/pop (mh/on-fn fault arity)) dlist)
+                                   (mh/push (mh/on-fn class 1)))]
+                    (cache! {:target (iface-or (mh/if-args (v-contains proto)
+                                                           dchain (mh/on-fn fault arity)))
+                             :state {:dlist dlist :proto proto}})))]
+          (init proto)))))))

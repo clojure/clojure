@@ -12,7 +12,7 @@
   Clojure. It is currently alpha and subject to change. Feedback
   welcome"}
   clojure.java.method-handles
-  (:refer-clojure :exclude [identity constantly boolean comp])
+  (:refer-clojure :exclude [identity constantly boolean comp push pop])
   (:require clojure.string)
   (:import
    [java.lang.invoke MethodHandles MethodHandle MethodType]
@@ -27,6 +27,14 @@
   (-> (.findVirtual (MethodHandles/publicLookup) Class "isInstance"
                     (MethodType/methodType Boolean/TYPE Object))
       (.bindTo c)))
+
+(defn identical-to
+  "Given some object x, returns a predicative MH that tests if its single arg is x"
+  {:added "1.13"}
+  ^MethodHandle [x]
+  (-> (.findStatic (MethodHandles/publicLookup) clojure.lang.Util "identical"
+                   (MethodType/methodType Boolean/TYPE [Object Object]))
+      (.bindTo x)))
 
 (def
  ^{:doc "a MH that performs a Clojure truthiness test on its arg and returns boolean"
@@ -72,6 +80,21 @@
        (.findVirtual IFn "invoke" (MethodType/genericMethodType arity))
        (.bindTo f))))
 
+(defn on-virtual
+  "Returns a MH for a given some class c, virtual method name and arity. The
+  method must take and return Object(s)"
+  [c method arity]
+  (-> (MethodHandles/publicLookup)
+      (.findVirtual c method (MethodType/genericMethodType arity))
+      (MethodHandles/explicitCastArguments (MethodType/genericMethodType (inc arity)))))
+
+(defn on-static
+  "Returns a MH for a given some class c, static method name and arity. The
+  method must take and return Object(s)"
+  [c method arity]
+  (-> (MethodHandles/publicLookup)
+      (.findStatic c method (MethodType/genericMethodType arity))))
+
 (defn if-args
   "Given pred-mh accepting a leading subsequence of the args to
  then-mh and returning boolean, and 'then' and 'else' MHs, returns a
@@ -108,3 +131,24 @@
   ^MethodHandle
   [mh pos vs]
   (MethodHandles/insertArguments mh pos (to-array vs)))
+
+(defn push
+  "Given some target MH taking (first & rest*) args, and a combining MH
+  taking a leading subsequence of rest* args, returns a MH taking
+  rest* args and invoking the target with the combiner's result
+  prepended. The type of the combiner return must match the type of
+  first"
+  {:added "1.13"}
+  ^MethodHandle [target combiner]
+  (MethodHandles/foldArguments target combiner))
+
+(defn pop
+  "Given a target MH and some non-negative integer n (default 1),
+  returns a MH taking n additonal leading Object args, which are
+  discarded before invoking target."
+  {:added "1.13"}
+  (^MethodHandle [target] (pop target 1))
+  (^MethodHandle [target n]
+   (if (zero? n)
+     target
+     (MethodHandles/dropArguments ^MethodHandle target 0 ^java.util.List (repeat n Object)))))

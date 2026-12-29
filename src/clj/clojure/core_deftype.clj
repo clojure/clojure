@@ -617,6 +617,48 @@
     (set! (.__methodImplCache pf) (expand-method-impl-cache cache (class x) f))
     f))
 
+(defn- protocol-method-invoker
+  [proto methodk target]
+  (let [throw-missing-protocol-method
+        (fn[v m t]
+          (throw (IllegalArgumentException.
+                  (str "No implementation of method: " m 
+                       " of protocol: " v 
+                       " found for class: " (if (nil? t) "nil" (.getName (class t)))))))
+        pmf (find-protocol-method proto methodk target)
+        v (:var proto)
+        msym (-> v symbol namespace (symbol (name methodk)))]
+    (if (:extend-via-metadata proto)
+      (fn [target & args]
+        (apply (or (-> target meta (get msym))
+                   pmf
+                   (throw-missing-protocol-method v methodk target))
+               target args))
+      (or pmf (throw-missing-protocol-method v methodk target)))))
+
+(defn protocol-callsite-bootstrap
+  {:redef true}
+  [proto methodk iface-fn]
+  (let [ipcb protocol-callsite-bootstrap]
+    (fn [cache! arity]
+      {:state {:dlist () :proto proto}
+       :target
+       (fn [target & args]
+         (let [v (:var proto)
+               proto (or (deref v) proto)
+               f (if (instance? (:on-interface proto) target)
+                   iface-fn
+                   (protocol-method-invoker proto methodk target))
+               newboot (deref #'protocol-callsite-bootstrap)]
+           (when-not (identical? newboot ipcb)
+             ;;(prn "INFO: reinit " (:on proto))
+             (let [boot (newboot proto methodk iface-fn)
+                   init (boot cache! arity)]
+               (cache! init)))
+           ;;(prn "WARNING: protocol " (:on proto) " bootstrap invoked")
+           (apply f target args)))})))
+
+
 (defn- emit-method-builder [on-interface method on-method arglists extend-via-meta]
   (let [methodk (keyword method)
         gthis (with-meta (gensym) {:tag 'clojure.lang.AFunction})
@@ -633,6 +675,7 @@
                   arglists))
              ^clojure.lang.AFunction f#
              (fn ~gthis
+               ([] ((var protocol-callsite-bootstrap) (.protocol ^clojure.lang.MethodImplCache cache#) ~methodk ~ginterf))
                ~@(map 
                   (fn [args]
                     (let [gargs (map #(gensym (str "gf__" % "__")) args)

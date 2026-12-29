@@ -4244,11 +4244,17 @@ static class InvokeExpr implements Expr{
 	}
 
 	public void emit(C context, ObjExpr objx, GeneratorAdapter gen){
-		if(isProtocol)
-			{
-			gen.visitLineNumber(line, gen.mark());
-			emitProto(context,objx,gen);
-			}
+		if(isProtocol){
+            if(RT.booleanCast((getCompilerOption(mhCallsitesKey)))){
+                gen.visitLineNumber(line, gen.mark());
+                emitVarCallSite(context,objx,gen);
+            }
+            else{
+                gen.visitLineNumber(line, gen.mark());
+                emitProto(context,objx,gen);
+            }
+
+        }
         else if(fexpr instanceof VarExpr &&
                 RT.booleanCast(RT.get(((VarExpr)fexpr).meta, cacheKey))
                 && RT.booleanCast((getCompilerOption(mhCallsitesKey)))){
