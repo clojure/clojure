@@ -620,20 +620,24 @@
 (defn- protocol-method-invoker
   [proto methodk target]
   (let [throw-missing-protocol-method
-        (fn[v m t]
+        (fn [v m t]
           (throw (IllegalArgumentException.
                   (str "No implementation of method: " m 
                        " of protocol: " v 
                        " found for class: " (if (nil? t) "nil" (.getName (class t)))))))
         pmf (find-protocol-method proto methodk target)
         v (:var proto)
-        msym (-> v symbol namespace (symbol (name methodk)))]
-    (if (:extend-via-metadata proto)
-      (fn [target & args]
-        (apply (or (-> target meta (get msym))
-                   pmf
-                   (throw-missing-protocol-method v methodk target))
-               target args))
+        msym (-> v symbol namespace (symbol (name methodk)))
+        tf #(or (when-let [m (clojure.lang.RT/meta %)] (clojure.lang.RT/get m msym))
+                pmf
+                (throw-missing-protocol-method v methodk %))]
+    (if (and (:extend-via-metadata proto) (instance? clojure.lang.IMeta target))
+      (fn
+        ([target] ((tf target) target))
+        ([target x] ((tf target) target x))
+        ([target x y] ((tf target) target x y))
+        ([target x y z] ((tf target) target x y z))
+        ([target x y z & args] (apply (tf target) target x y z args)))
       (or pmf (throw-missing-protocol-method v methodk target)))))
 
 (defn protocol-callsite-bootstrap
