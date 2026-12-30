@@ -49,7 +49,7 @@
     (let [common-meta {:ns (find-ns 'clojure.test-clojure.protocols.examples)
                        :protocol #'ExampleProtocol :tag nil}]
       (are [m f] (= (merge common-meta m)
-                    (meta (var f)))
+                    (select-keys (meta (var f)) (keys (merge common-meta m))))
            {:name 'foo :arglists '([a]) :doc "method with one arg"} foo
            {:name 'bar :arglists '([a b]) :doc "method with two args"} bar
            {:name 'baz :arglists '([a] [a b]) :doc "method with multiple arities" :tag 'java.lang.String} baz

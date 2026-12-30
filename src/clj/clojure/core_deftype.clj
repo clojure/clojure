@@ -787,7 +787,7 @@
                         ~(apply hash-map 
                                 (mapcat 
                                  (fn [s]
-                                   [`(intern *ns* (with-meta '~(:name s) (merge '~s {:protocol (var ~name)})))
+                                   [`(intern *ns* (with-meta '~(:name s) (merge '~s {:protocol (var ~name) :cache true})))
                                     (emit-method-builder (:on-interface opts) (:name s) (:on s) (:arglists s)
                                                          (:extend-via-metadata opts))])
                                  (vals sigs)))))
